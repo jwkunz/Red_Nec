@@ -87,6 +87,8 @@ mod tests {
         assert!(html.contains("ram-bar"));
         assert!(html.contains("voltage: [1.0, 0.0]"));
         assert!(!html.contains("voltage: { re:"));
+        assert!(html.contains("clearSimulationData"));
+        assert!(html.contains("loadProjectState"));
         assert!(WGSL_VIEWPORT_SHADER.contains("vs_main"));
     }
 }

@@ -545,6 +545,34 @@ function clearMessages(){{
   const log = document.getElementById('messages-log');
   if(log) log.innerHTML = '';
 }}
+function clearSimulationData(){{
+  lastFarField = null;
+  lastSweep = null;
+  lastSolve = null;
+  lastNearField = null;
+  inspectPassed = false;
+  updateSolveLockout();
+  const nf = document.getElementById('toggle-nf');
+  if(nf) nf.checked = false;
+  ['res-z', 'res-swr', 'res-backend', 'res-res', 'res-gain', 'res-peak-dir', 'res-eff', 'res-prad'].forEach(id => {{
+    const el = document.getElementById(id);
+    if(el) el.textContent = '--';
+  }});
+  renderSolverStatus({{ status: 'queued', progress: 0, message: 'Idle', stages: DEFAULT_SOLVE_STAGES, elapsed_secs: 0, eta_secs: null }});
+  clearMessages();
+}}
+function loadProjectState(proj, message){{
+  pushUndo();
+  currentProject = normalizeProject(proj);
+  currentProjectId = null;
+  clearSimulationData();
+  addRecent(currentProject);
+  renderInspector();
+  draw();
+  drawPolar();
+  drawSmith();
+  logMessage('info', message);
+}}
 
 function getRecents(){{ try {{ return JSON.parse(localStorage.getItem('rednec_recents') || '[]'); }} catch {{ return []; }} }}
 function addRecent(proj){{
@@ -560,7 +588,7 @@ function renderRecentsMenu(){{
   recents.forEach((r, idx) => {{
     const btn = document.createElement('button'); btn.className = 'menu-action';
     btn.textContent = r.name;
-    btn.onclick = () => {{ closeMenus(); pushUndo(); currentProject = normalizeProject(r.project); renderInspector(); draw(); logMessage('info', `Opened recent: ${{r.name}}`); }};
+    btn.onclick = () => {{ closeMenus(); loadProjectState(r.project, `Opened recent: ${{r.name}}`); }};
     box.appendChild(btn);
   }});
   const sep = document.createElement('div'); sep.className = 'menu-sep'; box.appendChild(sep);
@@ -614,9 +642,7 @@ async function handleFileOpen(ev){{
     }} else {{
       proj = JSON.parse(text);
     }}
-    pushUndo(); currentProject = proj; currentProjectId = null;
-    addRecent(currentProject); renderInspector(); draw();
-    logMessage('ok', `Opened ${{file.name}}`);
+    loadProjectState(proj, `Opened ${{file.name}}`);
   }} catch(err) {{
     logMessage('error', `Open failed: ${{err.message}}`);
   }}
@@ -1072,11 +1098,8 @@ async function loadTemplates(){{
 async function loadTemplateById(id){{
   closeMenus();
   const freq = Number(document.getElementById('freq-input').value) || 146.0;
-  pushUndo();
-  currentProject = await (await fetch('/api/v1/templates/build', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify({{ template: id, freq_mhz: freq }}) }})).json();
-  currentProjectId = null;
-  addRecent(currentProject); renderInspector(); draw();
-  logMessage('info', `Loaded template: ${{currentProject.name}}`);
+  const proj = await (await fetch('/api/v1/templates/build', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify({{ template: id, freq_mhz: freq }}) }})).json();
+  loadProjectState(proj, `Loaded template: ${{proj.name}}`);
 }}
 function syncFreq(){{
   currentProject.frequency.start_mhz = Number(document.getElementById('freq-input').value) || 300.0;

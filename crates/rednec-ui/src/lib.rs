@@ -57,6 +57,13 @@ mod tests {
         assert!(html.contains("modal-optimize"));
         assert!(html.contains("modal-legal"));
         assert!(html.contains("modal-manual"));
+        assert!(html.contains("pane-status"));
+        assert!(html.contains("solver-stage-bar"));
+        assert!(html.contains("solver-eta"));
+        assert!(html.contains("/api/v1/system/metrics"));
+        assert!(html.contains("cpu-bar"));
+        assert!(html.contains("gpu-bar"));
+        assert!(html.contains("ram-bar"));
         assert!(WGSL_VIEWPORT_SHADER.contains("vs_main"));
     }
 }

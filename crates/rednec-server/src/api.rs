@@ -22,7 +22,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tower_http::cors::CorsLayer;
 
-use crate::state::{AppState, JobOutput, JobRecord, JobStatus};
+use crate::metrics::SystemMetrics;
+use crate::state::{AppState, JobOutput, JobRecord};
 
 const LOGO_PNG: &[u8] = include_bytes!("../../../docs/logo.png");
 
@@ -32,6 +33,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/", get(index_html))
         .route("/docs/manual", get(manual_placeholder_html))
         .route("/api/v1/health", get(health))
+        .route("/api/v1/system/metrics", get(system_metrics_handler))
         .route("/api/v1/openapi.json", get(openapi_schema))
         .route("/api/v1/logo.png", get(serve_logo))
         .route("/api/v1/templates", get(templates_list))
@@ -68,6 +70,10 @@ async fn health() -> Json<HealthResponse> {
         version: rednec_core::VERSION,
         status: "ok",
     })
+}
+
+async fn system_metrics_handler(State(state): State<AppState>) -> Json<SystemMetrics> {
+    Json(state.system_monitor.sample())
 }
 
 #[derive(Debug, Deserialize)]
@@ -152,6 +158,7 @@ async fn openapi_schema() -> Json<Value> {
         },
         "paths": {
             "/api/v1/health": { "get": { "summary": "Server health and version" } },
+            "/api/v1/system/metrics": { "get": { "summary": "Live host CPU, GPU, and RAM utilization" } },
             "/api/v1/projects": {
                 "get": { "summary": "List stored projects" },
                 "post": { "summary": "Create a new project" }
@@ -295,7 +302,13 @@ async fn submit_solve_job(
         if cancel.load(Ordering::SeqCst) {
             return;
         }
-        state_clone.update_progress(&id_clone, JobStatus::Running, 0.1, "Compiling geometry");
+        state_clone.update_stage(
+            &id_clone,
+            "compile",
+            0.2,
+            0.08,
+            "Compiling geometry segments",
+        );
         let freq = req.freq_mhz.unwrap_or(req.project.frequency.start_mhz);
         let project = req.project;
         let include_ff = req.include_far_field;
@@ -304,20 +317,41 @@ async fn submit_solve_job(
             ..SolveOptions::default()
         };
         let cancel_bg = cancel.clone();
+        let state_bg = state_clone.clone();
+        let id_bg = id_clone.clone();
 
         let res = tokio::task::spawn_blocking(move || {
             if cancel_bg.load(Ordering::SeqCst) {
                 return Err("cancelled".to_string());
             }
             let soa = project.compile_segments(freq).map_err(|e| e.to_string())?;
+            state_bg.update_stage(
+                &id_bg,
+                "solve",
+                0.15,
+                0.30,
+                &format!("Assembling & solving MoM ({} segments)", soa.len()),
+            );
             let solved = solve_with_options(&project, freq, &options).map_err(|e| e.to_string())?;
             let ff = if include_ff {
+                if cancel_bg.load(Ordering::SeqCst) {
+                    return Err("cancelled".to_string());
+                }
+                state_bg.update_stage(
+                    &id_bg,
+                    "far_field",
+                    0.2,
+                    0.72,
+                    "Computing 3D far-field pattern",
+                );
                 let theta: Vec<f64> = (0..=36).map(|i| (i * 5) as f64).collect();
                 let phi: Vec<f64> = (0..72).map(|i| (i * 5) as f64).collect();
                 Some(compute_far_field(&soa, &solved, &project, &theta, &phi))
             } else {
+                state_bg.update_stage(&id_bg, "far_field", 1.0, 0.85, "Far-field skipped");
                 None
             };
+            state_bg.update_stage(&id_bg, "finalize", 0.5, 0.95, "Packaging results");
             Ok((solved, ff))
         })
         .await;
@@ -355,21 +389,28 @@ async fn submit_sweep_job(
         if cancel.load(Ordering::SeqCst) {
             return;
         }
-        state_clone.update_progress(
-            &id_clone,
-            JobStatus::Running,
-            0.1,
-            "Running frequency sweep",
-        );
+        state_clone.update_stage(&id_clone, "compile", 0.5, 0.10, "Preparing frequency sweep");
         let project = req.project;
         let z0 = req.z0_ohm;
         let cancel_bg = cancel.clone();
+        let state_bg = state_clone.clone();
+        let id_bg = id_clone.clone();
 
         let res = tokio::task::spawn_blocking(move || {
             if cancel_bg.load(Ordering::SeqCst) {
                 return Err("cancelled".to_string());
             }
-            run_frequency_sweep(&project, z0).map_err(|e| e.to_string())
+            let n_pts = project.frequency.count.max(1);
+            state_bg.update_stage(
+                &id_bg,
+                "sweep",
+                0.2,
+                0.35,
+                &format!("Sweeping {n_pts} frequency point(s)"),
+            );
+            let out = run_frequency_sweep(&project, z0).map_err(|e| e.to_string())?;
+            state_bg.update_stage(&id_bg, "finalize", 0.8, 0.95, "Finalizing sweep");
+            Ok(out)
         })
         .await;
 
@@ -398,7 +439,7 @@ async fn submit_optimize_job(
         if cancel.load(Ordering::SeqCst) {
             return;
         }
-        state_clone.update_progress(&id_clone, JobStatus::Running, 0.05, "Running optimizer");
+        state_clone.update_stage(&id_clone, "init", 0.5, 0.05, "Initializing optimizer");
         let project = req.project;
         let config = req.config;
         let cancel_bg = cancel.clone();
@@ -408,11 +449,13 @@ async fn submit_optimize_job(
         let res = tokio::task::spawn_blocking(move || {
             let max_iters = config.max_iterations.max(1) as f64;
             optimize_project(&project, &config, Some(&cancel_bg), |rec| {
-                let prog = ((rec.iteration + 1) as f64 / max_iters).clamp(0.05, 0.99);
-                state_bg.update_progress(
+                let stage_p = ((rec.iteration + 1) as f64 / max_iters).clamp(0.05, 0.99);
+                let overall_p = 0.10 + 0.85 * stage_p;
+                state_bg.update_stage(
                     &id_bg,
-                    JobStatus::Running,
-                    prog,
+                    "optimize",
+                    stage_p,
+                    overall_p,
                     &format!("Iter {} best SWR {:.2}", rec.iteration, rec.best_swr),
                 );
                 state_bg.emit_optimizer_iteration(&id_bg, rec.clone());

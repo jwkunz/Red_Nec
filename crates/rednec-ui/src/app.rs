@@ -19,7 +19,7 @@ pub fn render_app_shell_html() -> String {
 {css_vars}
 * {{ box-sizing: border-box; }}
 html, body {{ margin: 0; padding: 0; height: 100%; background: var(--bg-primary); color: var(--text-primary); font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; overflow: hidden; }}
-.app {{ display: grid; grid-template-rows: 34px 48px 1fr 28px; grid-template-columns: 310px 1fr 360px; height: 100vh; }}
+.app {{ display: grid; grid-template-rows: 34px 48px 1fr auto 28px; grid-template-columns: 310px 1fr 360px; height: 100vh; }}
 .menubar {{ grid-column: 1 / -1; background: #100d0d; border-bottom: 1px solid var(--border-umber); display: flex; align-items: center; padding: 0 10px; gap: 4px; user-select: none; position: relative; z-index: 40; }}
 .menu-item {{ position: relative; }}
 .menu-trigger {{ background: transparent; border: 1px solid transparent; color: var(--text-secondary); padding: 4px 10px; border-radius: 4px; font-size: 13px; font-weight: 500; cursor: pointer; }}
@@ -57,6 +57,29 @@ main {{ position: relative; background: #0a0909; overflow: hidden; }}
 .wire-item {{ display:flex; justify-content:space-between; align-items:center; padding: 5px 8px; background: var(--bg-elevated); border: 1px solid var(--border-umber); border-radius: 5px; margin-bottom: 4px; font-size: 12px; }}
 .plot-box {{ background: var(--bg-primary); border: 1px solid var(--border-umber); border-radius: 6px; padding: 6px; margin-top: 6px; }}
 .plot-canvas {{ width: 100%; height: 170px; display: block; }}
+.solver-status-panel {{ grid-column: 1 / -1; background: var(--bg-surface); border-top: 1px solid var(--border-umber); padding: 10px 16px; display: grid; grid-template-columns: 1.5fr 1fr; gap: 20px; align-items: center; }}
+.status-block {{ display: flex; flex-direction: column; gap: 6px; min-width: 0; }}
+.status-header {{ display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 12px; }}
+.status-title {{ text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); font-weight: 700; }}
+.status-meta {{ font-family: ui-monospace, SFMono-Regular, monospace; color: var(--text-secondary); display: flex; gap: 12px; align-items: center; }}
+.status-meta strong {{ color: var(--text-primary); }}
+.stage-bar {{ display: flex; gap: 6px; width: 100%; }}
+.stage-seg {{ flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; }}
+.stage-track {{ height: 10px; background: var(--bg-primary); border: 1px solid var(--border-umber); border-radius: 4px; overflow: hidden; }}
+.stage-fill {{ height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent-crimson-pressed), var(--accent-crimson-hover)); transition: width 0.18s ease; }}
+.stage-fill.done {{ background: linear-gradient(90deg, #8f0e0e, #d89140); }}
+.stage-lbl {{ font-size: 10px; color: var(--text-muted); display: flex; justify-content: space-between; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
+.stage-lbl.active {{ color: var(--text-primary); font-weight: 600; }}
+.util-grid {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }}
+.util-item {{ display: flex; flex-direction: column; gap: 4px; }}
+.util-head {{ display: flex; justify-content: space-between; font-size: 11px; color: var(--text-secondary); }}
+.util-head strong {{ font-family: ui-monospace, SFMono-Regular, monospace; color: var(--text-primary); }}
+.util-track {{ height: 9px; background: var(--bg-primary); border: 1px solid var(--border-umber); border-radius: 4px; overflow: hidden; }}
+.util-fill {{ height: 100%; width: 0%; transition: width 0.3s ease; }}
+.util-fill.cpu {{ background: #dc2626; }}
+.util-fill.gpu {{ background: #d89140; }}
+.util-fill.ram {{ background: #f2e2c4; }}
+.util-sub {{ font-size: 10px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
 footer {{ grid-column: 1 / -1; background: var(--bg-surface); border-top: 1px solid var(--border-umber); display: flex; align-items: center; justify-content: space-between; padding: 0 12px; font-size: 12px; color: var(--text-muted); }}
 .hud {{ position: absolute; left: 12px; bottom: 12px; background: rgba(20,16,16,0.85); border: 1px solid var(--border-umber); padding: 6px 10px; border-radius: 6px; font-size: 12px; color: var(--text-secondary); pointer-events: none; }}
 .modal-backdrop {{ display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.72); z-index: 100; align-items: center; justify-content: center; }}
@@ -112,6 +135,7 @@ footer {{ grid-column: 1 / -1; background: var(--bg-surface); border-top: 1px so
         <button class="menu-action" onclick="togglePane('params')"><span>Parameters Pane</span><span id="chk-pane-params">&#10003;</span></button>
         <button class="menu-action" onclick="togglePane('viewport')"><span>Viewport Pane</span><span id="chk-pane-viewport">&#10003;</span></button>
         <button class="menu-action" onclick="togglePane('patterns')"><span>Patterns Pane</span><span id="chk-pane-patterns">&#10003;</span></button>
+        <button class="menu-action" onclick="togglePane('status')"><span>Solver Status Panel</span><span id="chk-pane-status">&#10003;</span></button>
         <div class="menu-sep"></div>
         <button class="menu-action" onclick="closeMenus(); resetCamera()"><span>Reset Camera</span></button>
         <button class="menu-action" onclick="closeMenus(); resetLayout()"><span>Reset Layout</span></button>
@@ -176,6 +200,43 @@ footer {{ grid-column: 1 / -1; background: var(--bg-surface); border-top: 1px so
     <div class="panel-title">Geometry Linter</div>
     <div id="lint-box" style="font-size:12px;color:var(--text-secondary)">Click Solve to validate</div>
   </aside>
+  <section class="solver-status-panel" id="pane-status">
+    <div class="status-block">
+      <div class="status-header">
+        <span class="status-title">Solver Status</span>
+        <span id="solver-stage-msg" style="color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Idle</span>
+        <div class="status-meta">
+          <span>Progress <strong id="solver-pct">0%</strong></span>
+          <span>ETA <strong id="solver-eta">--</strong></span>
+          <span>Elapsed <strong id="solver-elapsed">0.0s</strong></span>
+        </div>
+      </div>
+      <div class="stage-bar" id="solver-stage-bar"></div>
+    </div>
+    <div class="status-block">
+      <div class="status-header">
+        <span class="status-title">System Utilization</span>
+        <span id="sys-gpu-name" style="font-size:11px;color:var(--text-muted);">Detecting...</span>
+      </div>
+      <div class="util-grid">
+        <div class="util-item">
+          <div class="util-head"><span>CPU</span><strong id="cpu-pct">0%</strong></div>
+          <div class="util-track"><div class="util-fill cpu" id="cpu-bar"></div></div>
+          <div class="util-sub" id="cpu-sub">Multi-thread</div>
+        </div>
+        <div class="util-item">
+          <div class="util-head"><span>GPU</span><strong id="gpu-pct">0%</strong></div>
+          <div class="util-track"><div class="util-fill gpu" id="gpu-bar"></div></div>
+          <div class="util-sub" id="gpu-sub">wgpu / fallback</div>
+        </div>
+        <div class="util-item">
+          <div class="util-head"><span>RAM</span><strong id="ram-pct">0%</strong></div>
+          <div class="util-track"><div class="util-fill ram" id="ram-bar"></div></div>
+          <div class="util-sub" id="ram-sub">-- / --</div>
+        </div>
+      </div>
+    </div>
+  </section>
   <footer>
     <span id="status-text">Ready</span>
     <span>Red_Nec v{ver} &middot; MIT OR Apache-2.0</span>
@@ -303,7 +364,7 @@ const ctx = canvas.getContext('2d');
 let yaw = 0.78, pitch = 0.45, dist = 2.4, dragging = false, lx = 0, ly = 0;
 let undoStack = [], redoStack = [], lastFarField = null, lastSweep = null, lastSolve = null, lastNearField = null;
 let currentProjectId = null;
-let paneVisibility = {{ params: true, viewport: true, patterns: true }};
+let paneVisibility = {{ params: true, viewport: true, patterns: true, status: true }};
 let prefs = Object.assign({{ z0: 50, precision: 'strict_f64', axisAlpha: 0.28, showGrid: true, showAxes: true }}, JSON.parse(localStorage.getItem('rednec_prefs') || '{{}}'));
 let currentProject = {{
   schema_version: 1, name: 'Half-Wave Dipole',
@@ -327,13 +388,15 @@ function closeModals(){{ document.querySelectorAll('.modal-backdrop.open').forEa
 document.querySelectorAll('.modal-backdrop').forEach(el => el.addEventListener('click', e => {{ if(e.target === el) closeModals(); }}));
 
 function applyPaneLayout(){{
-  const p1 = paneVisibility.params, p2 = paneVisibility.viewport, p3 = paneVisibility.patterns;
+  const p1 = paneVisibility.params, p2 = paneVisibility.viewport, p3 = paneVisibility.patterns, p4 = paneVisibility.status;
   document.getElementById('pane-params').classList.toggle('pane-hidden', !p1);
   document.getElementById('pane-viewport').classList.toggle('pane-hidden', !p2);
   document.getElementById('pane-patterns').classList.toggle('pane-hidden', !p3);
+  document.getElementById('pane-status').classList.toggle('pane-hidden', !p4);
   document.getElementById('chk-pane-params').innerHTML = p1 ? '&#10003;' : '';
   document.getElementById('chk-pane-viewport').innerHTML = p2 ? '&#10003;' : '';
   document.getElementById('chk-pane-patterns').innerHTML = p3 ? '&#10003;' : '';
+  document.getElementById('chk-pane-status').innerHTML = p4 ? '&#10003;' : '';
   const cols = [];
   if(p1) cols.push('310px');
   if(p2) cols.push('1fr');
@@ -342,7 +405,7 @@ function applyPaneLayout(){{
   resize();
 }}
 function togglePane(key){{ paneVisibility[key] = !paneVisibility[key]; applyPaneLayout(); }}
-function resetLayout(){{ paneVisibility = {{ params: true, viewport: true, patterns: true }}; applyPaneLayout(); }}
+function resetLayout(){{ paneVisibility = {{ params: true, viewport: true, patterns: true, status: true }}; applyPaneLayout(); }}
 
 function getRecents(){{ try {{ return JSON.parse(localStorage.getItem('rednec_recents') || '[]'); }} catch {{ return []; }} }}
 function addRecent(proj){{
@@ -644,10 +707,73 @@ function syncFreq(){{
   currentProject.frequency.step_mhz = Number(document.getElementById('step-input').value) || 5.0;
   currentProject.frequency.count = Math.max(1, Number(document.getElementById('count-input').value) || 1);
 }}
+const DEFAULT_SOLVE_STAGES = [
+  {{ key: 'compile', label: 'Geometry', status: 'queued', progress: 0 }},
+  {{ key: 'solve', label: 'MoM Solve', status: 'queued', progress: 0 }},
+  {{ key: 'far_field', label: 'Far-Field', status: 'queued', progress: 0 }},
+  {{ key: 'finalize', label: 'Finalize', status: 'queued', progress: 0 }}
+];
+function fmtDuration(sec){{
+  if(sec === null || sec === undefined || !Number.isFinite(sec)) return '--';
+  if(sec < 1.0) return `${{(sec * 1000).toFixed(0)}}ms`;
+  if(sec < 60.0) return `${{sec.toFixed(1)}}s`;
+  const m = Math.floor(sec / 60), s = Math.round(sec % 60);
+  return `${{m}}m ${{s}}s`;
+}}
+function renderSolverStatus(status){{
+  const stages = (status.stages && status.stages.length) ? status.stages : DEFAULT_SOLVE_STAGES;
+  const pct = Math.round(Math.max(0, Math.min(1, status.progress || 0)) * 100);
+  document.getElementById('solver-stage-msg').textContent = status.message || 'Idle';
+  document.getElementById('solver-pct').textContent = `${{pct}}%`;
+  document.getElementById('solver-eta').textContent = status.status === 'completed' ? '0ms' : fmtDuration(status.eta_secs);
+  document.getElementById('solver-elapsed').textContent = fmtDuration(status.elapsed_secs || 0);
+  const bar = document.getElementById('solver-stage-bar');
+  bar.innerHTML = '';
+  stages.forEach(st => {{
+    const seg = document.createElement('div'); seg.className = 'stage-seg';
+    const p = Math.round(Math.max(0, Math.min(1, st.progress || 0)) * 100);
+    const isDone = st.status === 'completed';
+    const isAct = st.status === 'running';
+    seg.innerHTML = `<div class="stage-track"><div class="stage-fill ${{isDone ? 'done' : ''}}" style="width:${{p}}%"></div></div><div class="stage-lbl ${{isAct ? 'active' : ''}}"><span>${{st.label}}</span><span>${{p}}%</span></div>`;
+    bar.appendChild(seg);
+  }});
+}}
+async function pollSystemMetrics(){{
+  try {{
+    const m = await (await fetch('/api/v1/system/metrics')).json();
+    const cpu = Math.round(m.cpu_percent || 0);
+    const gpu = Math.round(m.gpu_percent || 0);
+    const ram = Math.round(m.ram_percent || 0);
+    document.getElementById('cpu-pct').textContent = `${{cpu}}%`;
+    document.getElementById('cpu-bar').style.width = `${{cpu}}%`;
+    document.getElementById('gpu-pct').textContent = m.gpu_available ? `${{gpu}}%` : 'N/A';
+    document.getElementById('gpu-bar').style.width = `${{m.gpu_available ? gpu : 0}}%`;
+    document.getElementById('gpu-sub').textContent = m.gpu_name || 'CPU Fallback';
+    document.getElementById('sys-gpu-name').textContent = m.gpu_available ? m.gpu_name : 'CPU Mode';
+    document.getElementById('ram-pct').textContent = `${{ram}}%`;
+    document.getElementById('ram-bar').style.width = `${{ram}}%`;
+    const usedGb = ((m.ram_used_mb || 0) / 1024).toFixed(1);
+    const totGb = ((m.ram_total_mb || 0) / 1024).toFixed(1);
+    document.getElementById('ram-sub').textContent = `${{usedGb}} / ${{totGb}} GB`;
+  }} catch {{ }}
+}}
+function connectStatusWs(){{
+  try {{
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const ws = new WebSocket(`${{proto}}//${{location.host}}/api/v1/ws`);
+    ws.onmessage = ev => {{
+      try {{
+        const msg = JSON.parse(ev.data);
+        if(msg.event === 'job_progress') renderSolverStatus(msg);
+      }} catch {{ }}
+    }};
+  }} catch {{ }}
+}}
 async function pollJob(job_id){{
-  for(let k=0;k<100;k++){{
+  for(let k=0;k<200;k++){{
     const jr = await (await fetch('/api/v1/jobs/' + job_id)).json();
-    if(jr.status === 'completed' || jr.status === 'failed') return jr;
+    renderSolverStatus(jr);
+    if(jr.status === 'completed' || jr.status === 'failed' || jr.status === 'cancelled') return jr;
     await new Promise(r => setTimeout(r, 30));
   }}
   return null;
@@ -701,6 +827,10 @@ async function toggleNearField(){{
 }}
 document.getElementById('precision-select').value = prefs.precision;
 document.getElementById('z0-label').textContent = String(prefs.z0);
+renderSolverStatus({{ status: 'queued', progress: 0, message: 'Idle', stages: DEFAULT_SOLVE_STAGES, elapsed_secs: 0, eta_secs: null }});
+pollSystemMetrics();
+setInterval(pollSystemMetrics, 1500);
+connectStatusWs();
 loadTemplates(); renderRecentsMenu(); renderInspector(); applyPaneLayout();
 </script>
 </body>

@@ -2,12 +2,14 @@
 #![forbid(unsafe_code)]
 
 pub mod api;
+pub mod metrics;
 pub mod state;
 
 use std::net::SocketAddr;
 
 pub use api::{build_router, JobSubmitted, SolveJobRequest, SweepJobRequest};
-pub use state::{AppState, JobOutput, JobRecord, JobStatus, WsEvent};
+pub use metrics::{SystemMetrics, SystemMonitor};
+pub use state::{AppState, JobOutput, JobRecord, JobStatus, SolveStage, WsEvent};
 
 pub fn server_version() -> &'static str {
     let _ = (
@@ -64,6 +66,21 @@ mod tests {
         assert!(resp.contains("200 OK"));
         assert!(resp.contains("rednec-server"));
 
+        // Verify GET /api/v1/system/metrics returns valid JSON
+        let mut sm = tokio::net::TcpStream::connect(addr).await.unwrap();
+        sm.write_all(
+            b"GET /api/v1/system/metrics HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+        )
+        .await
+        .unwrap();
+        let mut rm = String::new();
+        sm.read_to_string(&mut rm).await.unwrap();
+        assert!(rm.contains("200 OK"));
+        let m_json = rm.split("\r\n\r\n").nth(1).unwrap();
+        let metrics: SystemMetrics = serde_json::from_str(m_json).unwrap();
+        assert!((0.0..=100.0).contains(&metrics.cpu_percent));
+        assert!((0.0..=100.0).contains(&metrics.ram_percent));
+
         // Verify solve job lifecycle via direct state + handler
         let mut proj = Project {
             name: "API Dipole".into(),
@@ -115,6 +132,10 @@ mod tests {
         for _ in 0..40 {
             if let Some(rec) = state.jobs.read().unwrap().get(&submitted.job_id) {
                 if rec.status == JobStatus::Completed {
+                    assert_eq!(rec.stages.len(), 4);
+                    assert!(rec.stages.iter().all(|s| s.status == JobStatus::Completed));
+                    assert!(rec.elapsed_secs >= 0.0);
+                    assert_eq!(rec.eta_secs, Some(0.0));
                     completed = true;
                     break;
                 }

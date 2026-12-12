@@ -76,6 +76,12 @@ Because WGSL/`wgpu` does not guarantee universal native `f64` compute support ac
 - **Backend Server:** Rust async HTTP + WebSocket server (`axum` / `tokio`) serving the REST/WS API and embedding the compiled WASM frontend assets for single-binary local deployment.
 - **Frontend GUI:** Pure-Rust WebAssembly application built with **Leptos** (fine-grained reactivity) and a native Rust **`wgpu`** 3D viewport (WebGPU primary, WebGL2 fallback).
 - **Deployment:** Single local binary that starts a local web server (default `127.0.0.1:<port>`, configurable bind address for remote/workstation use) and optionally launches the default browser.
+- **Branding & Dark Color Theme:** Derived from the project logo (`logo.png`), the GUI uses a dominant dark obsidian/charcoal palette with crimson red primary accents, warm parchment/cream typography, and bronze/umber structural borders:
+  - **Background / Canvas:** `#0b0a0a` (primary dark), `#141010` (panel surface), `#1e1817` (elevated card/input)
+  - **Borders & Dividers:** `#3b271e` (warm umber), `#583828` (subtle bronze highlight)
+  - **Primary Accent (Crimson):** `#c81414` (active/CTA), `#dc2626` (hover/highlight), `#8f0e0e` (pressed/subtle badge)
+  - **Text & Highlights (Warm Parchment):** `#f2e2c4` (primary text), `#d8bc90` (secondary text), `#9c8366` (muted labels)
+  - **3D Viewport & Plots:** Deep dark `#0a0909` canvas, warm gold/amber wire highlights (`#f0d0a0`), crimson excitation/feedpoint markers (`#e01e1e`), and high-contrast thermal/crimson-gold colormaps for radiation patterns and currents.
 
 ### 4.2 Proposed Cargo Workspace Layout
 | Crate | Responsibility |

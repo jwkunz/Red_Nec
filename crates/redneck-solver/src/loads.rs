@@ -144,16 +144,16 @@ pub fn apply_loads_to_matrix(
         return;
     }
     for (p, &bp) in bases.iter().enumerate() {
-        let p_halves = [(bp.seg_plus, bp.sign_plus), (bp.seg_minus, bp.sign_minus)];
+        let p_halves = bp.halves();
         for (q, &bq) in bases.iter().enumerate() {
-            let q_halves = [(bq.seg_plus, bq.sign_plus), (bq.seg_minus, bq.sign_minus)];
+            let q_halves = bq.halves();
             let mut delta = Complex64::new(0.0, 0.0);
-            for &(sp, sgn_p) in &p_halves {
+            for &(sp, sgn_p, _, _) in p_halves.iter().flatten() {
                 let zl = seg_loads[sp];
                 if zl.norm_sqr() == 0.0 {
                     continue;
                 }
-                for &(sq, sgn_q) in &q_halves {
+                for &(sq, sgn_q, _, _) in q_halves.iter().flatten() {
                     if sp == sq {
                         delta += zl * (0.25 * sgn_p * sgn_q);
                     }

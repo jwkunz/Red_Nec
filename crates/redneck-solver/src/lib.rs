@@ -1,21 +1,26 @@
 //! Electromagnetic MoM, surface patch/RWG, and GPU/CPU compute solver.
 
 pub mod error;
+pub mod ground;
 pub mod linalg;
 pub mod loads;
 pub mod mom;
+pub mod symmetry;
 
 pub use error::SolverError;
+pub use ground::{complex_permittivity, fresnel_reflection, GroundContext, SommerfeldTable};
 pub use linalg::{DenseMatrix, LuFactorization};
 pub use loads::{
     apply_loads_to_matrix, assemble_port_networks, compute_segment_loads, skin_effect_impedance,
     PortNetworkSystem,
 };
 pub use mom::{
-    assemble_free_space_matrix, assemble_rhs, assemble_segment_greens, averaged_greens_function,
-    build_rooftop_bases, reconstruct_segment_currents, solve_free_space, AssembledRhs,
-    FeedpointResult, RooftopBasis, SolveResult, EPS0, ETA0, MU0,
+    assemble_free_space_matrix, assemble_matrix, assemble_rhs, assemble_segment_greens,
+    averaged_greens_function, build_rooftop_bases, build_rooftop_bases_with_ground,
+    reconstruct_segment_currents, solve, solve_free_space, AssembledRhs, FeedpointResult,
+    RooftopBasis, SolveResult, EPS0, ETA0, MU0,
 };
+pub use symmetry::{PlanarSymmetry, SymmetryPlane};
 
 pub fn solver_version() -> &'static str {
     let _ = redneck_core::VERSION;

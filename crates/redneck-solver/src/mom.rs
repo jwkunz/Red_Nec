@@ -9,8 +9,10 @@ use redneck_core::{Excitation, Project, SegmentSoA, Vec3, SPEED_OF_LIGHT};
 use serde::{Deserialize, Serialize};
 
 use crate::error::SolverError;
+use crate::ground::{mirror_z, GroundContext};
 use crate::linalg::{DenseMatrix, LuFactorization};
 use crate::loads::{apply_loads_to_matrix, assemble_port_networks, compute_segment_loads};
+use crate::symmetry::PlanarSymmetry;
 
 /// Vacuum permittivity (F/m).
 pub const EPS0: f64 = 8.854_187_812_8e-12;
@@ -60,7 +62,8 @@ pub struct SolveResult {
     pub precision: String,
 }
 
-/// A triangular (rooftop) basis function spanning two segments meeting at a junction.
+/// A triangular (rooftop) basis function spanning two segments meeting at a junction,
+/// or a half-rooftop basis for a wire segment terminating on a ground plane (`z = 0`).
 ///
 /// Current flows along `seg_plus` (with orientation `sign_plus`, ramping 0 -> 1 into the junction)
 /// and leaves along `seg_minus` (with orientation `sign_minus`, ramping 1 -> 0 away from the junction).
@@ -69,21 +72,38 @@ pub struct RooftopBasis {
     pub seg_plus: usize,
     /// +1.0 if basis flows from start->end of `seg_plus`, -1.0 if end->start.
     pub sign_plus: f64,
-    pub seg_minus: usize,
+    /// Optional second segment (`None` for a half-rooftop grounded at `z = 0`).
+    pub seg_minus: Option<usize>,
     /// +1.0 if basis flows from start->end of `seg_minus`, -1.0 if end->start.
     pub sign_minus: f64,
 }
 
-/// Builds a KCL-complete set of rooftop basis functions at all wire junctions.
+impl RooftopBasis {
+    /// Returns the 1 or 2 segment halves `(seg_idx, flow_sign, div_sign, ramp_up_along_seg)`.
+    #[inline]
+    pub fn halves(self) -> [Option<(usize, f64, f64, bool)>; 2] {
+        let h0 = Some((self.seg_plus, self.sign_plus, 1.0_f64, self.sign_plus > 0.0));
+        let h1 = self
+            .seg_minus
+            .map(|sm| (sm, self.sign_minus, -1.0_f64, self.sign_minus < 0.0));
+        [h0, h1]
+    }
+}
+
+/// Builds a KCL-complete set of rooftop basis functions at all wire junctions (free space).
 /// Free wire ends automatically satisfy `I = 0`.
 pub fn build_rooftop_bases(soa: &SegmentSoA) -> Vec<RooftopBasis> {
+    build_rooftop_bases_with_ground(soa, false)
+}
+
+/// Builds rooftop basis functions at all wire junctions, plus half-rooftop bases for
+/// wire endpoints touching the `z = 0` ground plane when `has_ground` is true.
+pub fn build_rooftop_bases_with_ground(soa: &SegmentSoA, has_ground: bool) -> Vec<RooftopBasis> {
     let n = soa.len();
     if n == 0 {
         return Vec::new();
     }
 
-    // Cluster segment endpoints into junctions: each entry is (segment_idx, is_end).
-    // `is_end == true` means segment's p2 is at this node; `false` means p1 is at this node.
     let mut nodes: Vec<(Vec3, Vec<(usize, bool)>)> = Vec::new();
 
     for i in 0..n {
@@ -97,26 +117,34 @@ pub fn build_rooftop_bases(soa: &SegmentSoA) -> Vec<RooftopBasis> {
         }
     }
 
-    // For each junction with M >= 2 incident segments, create M - 1 independent rooftop bases
-    // anchored on the first incident segment (star tree enforces exact KCL).
     let mut bases = Vec::new();
-    for (_, members) in nodes {
+    for (pos, members) in nodes {
+        let grounded = has_ground && pos.z.abs() <= 1e-5;
+        if grounded {
+            // Every segment touching z = 0 gets a half-rooftop basis into ground
+            for &(sk, is_endk) in &members {
+                let sign_plus = if is_endk { 1.0 } else { -1.0 };
+                bases.push(RooftopBasis {
+                    seg_plus: sk,
+                    sign_plus,
+                    seg_minus: None,
+                    sign_minus: 1.0,
+                });
+            }
+            continue;
+        }
         if members.len() < 2 {
             continue;
         }
         let (s0, is_end0) = members[0];
-        // Basis enters the junction along s0: if s0's p2 is at the junction, flow is +1 (start->end);
-        // if s0's p1 is at the junction, flow into the junction is -1 (end->start).
         let sign_plus = if is_end0 { 1.0 } else { -1.0 };
 
         for &(sk, is_endk) in &members[1..] {
-            // Basis leaves the junction along sk: if sk's p1 is at the junction, flow away is +1;
-            // if sk's p2 is at the junction, flow away is -1.
             let sign_minus = if is_endk { -1.0 } else { 1.0 };
             bases.push(RooftopBasis {
                 seg_plus: s0,
                 sign_plus,
-                seg_minus: sk,
+                seg_minus: Some(sk),
                 sign_minus,
             });
         }
@@ -296,7 +324,7 @@ pub fn assemble_segment_greens(soa: &SegmentSoA, k: f64, extended_kernel: bool) 
             let dl_n = soa.length[col];
             let rad_n = soa.radius[col];
             let dist_sq = (c_m - c_n).dot(c_m - c_n);
-            let thresh = 3.0 * dl_m.max(dl_n);
+            let thresh = 3.5 * dl_m.max(dl_n);
             if dist_sq < thresh * thresh {
                 let mut acc = Complex64::new(0.0, 0.0);
                 for (&node, &weight) in GL4_NODES.iter().zip(GL4_WEIGHTS.iter()) {
@@ -320,6 +348,57 @@ pub fn assemble_free_space_matrix(
     freq_mhz: f64,
     extended_kernel: bool,
 ) -> DenseMatrix {
+    assemble_matrix(
+        soa,
+        bases,
+        freq_mhz,
+        extended_kernel,
+        &GroundContext::FreeSpace,
+    )
+}
+
+/// Precomputes the `N x N` segment-to-image-segment averaged Green's function matrix.
+fn assemble_image_greens(soa: &SegmentSoA, k: f64, extended_kernel: bool) -> Vec<Complex64> {
+    let n = soa.len();
+    let mut psi = vec![Complex64::new(0.0, 0.0); n * n];
+    psi.par_chunks_mut(n).enumerate().for_each(|(m, row)| {
+        let p1_m = soa.start(m);
+        let p2_m = soa.end(m);
+        let c_m = soa.center(m);
+        let dl_m = soa.length[m];
+        let seg_m = p2_m - p1_m;
+        for (col, entry) in row.iter_mut().enumerate() {
+            let p1_img = mirror_z(soa.start(col));
+            let p2_img = mirror_z(soa.end(col));
+            let c_img = mirror_z(soa.center(col));
+            let dl_n = soa.length[col];
+            let rad_n = soa.radius[col];
+            let dist_sq = (c_m - c_img).dot(c_m - c_img);
+            let thresh = 3.5 * dl_m.max(dl_n);
+            if dist_sq < thresh * thresh {
+                let mut acc = Complex64::new(0.0, 0.0);
+                for (&node, &weight) in GL4_NODES.iter().zip(GL4_WEIGHTS.iter()) {
+                    let obs = p1_m + seg_m.scale(node);
+                    acc += averaged_greens_function(obs, p1_img, p2_img, rad_n, k, extended_kernel)
+                        * weight;
+                }
+                *entry = acc;
+            } else {
+                *entry = averaged_greens_function(c_m, p1_img, p2_img, rad_n, k, extended_kernel);
+            }
+        }
+    });
+    psi
+}
+
+/// Assembles the `M x M` Galerkin rooftop MoM impedance matrix including ground reflections.
+pub fn assemble_matrix(
+    soa: &SegmentSoA,
+    bases: &[RooftopBasis],
+    freq_mhz: f64,
+    extended_kernel: bool,
+    ground: &GroundContext,
+) -> DenseMatrix {
     let n_seg = soa.len();
     let m_dim = bases.len();
     let freq_hz = freq_mhz * 1e6;
@@ -327,32 +406,27 @@ pub fn assemble_free_space_matrix(
     let k = omega / SPEED_OF_LIGHT;
 
     let psi = assemble_segment_greens(soa, k, extended_kernel);
+    let psi_img = if ground.is_free_space() {
+        None
+    } else {
+        Some(assemble_image_greens(soa, k, extended_kernel))
+    };
     let j_omega_mu = Complex64::new(0.0, omega * MU0);
     let inv_j_omega_eps = Complex64::new(0.0, -1.0 / (omega * EPS0));
 
     let mut data = vec![Complex64::new(0.0, 0.0); m_dim * m_dim];
     data.par_chunks_mut(m_dim).enumerate().for_each(|(p, row)| {
-        let bp = bases[p];
-        // Each half is (seg_idx, flow_sign, div_sign, ramp_up_along_seg)
-        // For seg_plus: if sign_plus > 0, basis ramps 0->1 from p1 to p2 (ramp_up = true).
-        // For seg_minus: if sign_minus > 0, basis ramps 1->0 from p1 to p2 (ramp_up = false).
-        let p_halves = [
-            (bp.seg_plus, bp.sign_plus, 1.0_f64, bp.sign_plus > 0.0),
-            (bp.seg_minus, bp.sign_minus, -1.0_f64, bp.sign_minus < 0.0),
-        ];
+        let p_halves = bases[p].halves();
         for (q, entry) in row.iter_mut().enumerate() {
-            let bq = bases[q];
-            let q_halves = [
-                (bq.seg_plus, bq.sign_plus, 1.0_f64, bq.sign_plus > 0.0),
-                (bq.seg_minus, bq.sign_minus, -1.0_f64, bq.sign_minus < 0.0),
-            ];
+            let q_halves = bases[q].halves();
             let mut sum = Complex64::new(0.0, 0.0);
-            for &(sp, sgn_p, tau_p, ramp_p) in &p_halves {
+            for &(sp, sgn_p, tau_p, ramp_p) in p_halves.iter().flatten() {
                 let up = soa.dir(sp);
                 let dl_p = soa.length[sp];
                 let p1_p = soa.start(sp);
                 let seg_p = soa.end(sp) - p1_p;
-                for &(sq, sgn_q, tau_q, ramp_q) in &q_halves {
+                let cp = soa.center(sp);
+                for &(sq, sgn_q, tau_q, ramp_q) in q_halves.iter().flatten() {
                     let uq = soa.dir(sq);
                     let dl_q = soa.length[sq];
                     let g_scalar = psi[sp * n_seg + sq];
@@ -388,6 +462,24 @@ pub fn assemble_free_space_matrix(
                     };
 
                     sum += vec_term + scalar_term;
+
+                    // Ground image contribution
+                    if let Some(ref img_table) = psi_img {
+                        let cq = soa.center(sq);
+                        let (rv, rh) = ground.image_reflection(cp, cq);
+                        let g_img = img_table[sp * n_seg + sq];
+                        let dot_xy = up.x * uq.x + up.y * uq.y;
+                        let dot_z = up.z * uq.z;
+                        let img_vec_dot = rh * dot_xy + rv * dot_z;
+                        let img_vec = j_omega_mu
+                            * (0.25 * dl_p * dl_q * (sgn_p * sgn_q))
+                            * img_vec_dot
+                            * g_img;
+                        let vz2 = uq.z * uq.z;
+                        let r_charge = -rv * vz2 + rh * (1.0 - vz2);
+                        let img_scalar = inv_j_omega_eps * (tau_p * tau_q) * r_charge * g_img;
+                        sum += img_vec + img_scalar;
+                    }
                 }
             }
             *entry = sum;
@@ -516,8 +608,11 @@ pub fn assemble_rhs(
     // Project segment voltages onto rooftop basis functions (integral of Lambda = 0.5 per half)
     let mut rhs = vec![Complex64::new(0.0, 0.0); m_dim];
     for (p, bp) in bases.iter().enumerate() {
-        rhs[p] =
-            0.5 * bp.sign_plus * seg_v[bp.seg_plus] + 0.5 * bp.sign_minus * seg_v[bp.seg_minus];
+        let mut val = 0.5 * bp.sign_plus * seg_v[bp.seg_plus];
+        if let Some(sm) = bp.seg_minus {
+            val += 0.5 * bp.sign_minus * seg_v[sm];
+        }
+        rhs[p] = val;
     }
 
     Ok(AssembledRhs {
@@ -535,14 +630,20 @@ pub fn reconstruct_segment_currents(
     let mut seg_i = vec![Complex64::new(0.0, 0.0); n_seg];
     for (bp, &ib) in bases.iter().zip(basis_currents.iter()) {
         seg_i[bp.seg_plus] += 0.5 * bp.sign_plus * ib;
-        seg_i[bp.seg_minus] += 0.5 * bp.sign_minus * ib;
+        if let Some(sm) = bp.seg_minus {
+            seg_i[sm] += 0.5 * bp.sign_minus * ib;
+        }
     }
     seg_i
 }
 
-/// Solves a [`Project`] in free space at `freq_mhz` using `Strict f64` CPU LU.
-/// Supports lumped/distributed loads (`LD`), transmission lines (`TL`), and 2-port networks (`NT`).
+/// Solves a [`Project`] in free space (convenience alias for [`solve`]).
 pub fn solve_free_space(project: &Project, freq_mhz: f64) -> Result<SolveResult, SolverError> {
+    solve(project, freq_mhz)
+}
+
+/// Solves a [`Project`] at `freq_mhz` with full ground models, loads, TL/NT, and symmetry.
+pub fn solve(project: &Project, freq_mhz: f64) -> Result<SolveResult, SolverError> {
     if freq_mhz <= 0.0 || !freq_mhz.is_finite() {
         return Err(SolverError::InvalidFrequency(freq_mhz));
     }
@@ -550,14 +651,16 @@ pub fn solve_free_space(project: &Project, freq_mhz: f64) -> Result<SolveResult,
     if soa.is_empty() {
         return Err(SolverError::EmptyModel);
     }
-    let bases = build_rooftop_bases(&soa);
+    let ground = GroundContext::new(&project.ground, freq_mhz);
+    let has_ground = !ground.is_free_space();
+    let bases = build_rooftop_bases_with_ground(&soa, has_ground);
     if bases.is_empty() {
         return Err(SolverError::InvalidConfig(
-            "model requires at least 2 connected segments for current continuity".to_string(),
+            "model requires at least 2 connected segments or a grounded segment".to_string(),
         ));
     }
 
-    let mut z_mat = assemble_free_space_matrix(&soa, &bases, freq_mhz, project.extended_kernel);
+    let mut z_mat = assemble_matrix(&soa, &bases, freq_mhz, project.extended_kernel, &ground);
     let seg_loads = compute_segment_loads(&soa, &project.loads, freq_mhz);
     apply_loads_to_matrix(&mut z_mat, &bases, &seg_loads);
 
@@ -573,11 +676,19 @@ pub fn solve_free_space(project: &Project, freq_mhz: f64) -> Result<SolveResult,
         freq_mhz,
     )?;
 
+    let mut backend_name = "cpu-rayon-lu".to_string();
     let (basis_currents, linear_residual, port_net_currents) = if port_net.is_empty() {
-        let lu = LuFactorization::factorize(&z_mat)?;
-        let sol = lu.solve(&rhs);
-        let res = z_mat.relative_residual(&sol, &rhs);
-        (sol, res, Vec::new())
+        if let Some(sym) = PlanarSymmetry::detect(&soa, &bases, !has_ground) {
+            let sol = sym.solve_block_diagonal(&z_mat, &rhs)?;
+            let res = z_mat.relative_residual(&sol, &rhs);
+            backend_name = "cpu-rayon-sym-lu".to_string();
+            (sol, res, Vec::new())
+        } else {
+            let lu = LuFactorization::factorize(&z_mat)?;
+            let sol = lu.solve(&rhs);
+            let res = z_mat.relative_residual(&sol, &rhs);
+            (sol, res, Vec::new())
+        }
     } else {
         solve_with_port_networks(&z_mat, &bases, &rhs, &voltage_sources, &port_net)?
     };
@@ -623,7 +734,7 @@ pub fn solve_free_space(project: &Project, freq_mhz: f64) -> Result<SolveResult,
         feedpoints,
         input_power_watts,
         linear_residual,
-        backend: "cpu-rayon-lu".to_string(),
+        backend: backend_name,
         precision: "strict-f64".to_string(),
     })
 }
@@ -673,7 +784,7 @@ fn solve_with_port_networks(
             if bp.seg_plus == seg {
                 c_val += 0.5 * bp.sign_plus;
             }
-            if bp.seg_minus == seg {
+            if bp.seg_minus == Some(seg) {
                 c_val += 0.5 * bp.sign_minus;
             }
             if c_val != 0.0 {
@@ -753,7 +864,12 @@ mod tests {
 
         let res = solve_free_space(&proj, 300.0).unwrap();
         assert_eq!(res.segment_count, 31);
-        assert!(res.linear_residual < 1e-12);
+        assert!(
+            res.linear_residual < 1e-12,
+            "residual={} backend={}",
+            res.linear_residual,
+            res.backend
+        );
         let z = res.feedpoints[0].impedance;
         // Finite-radius half-wave dipole (L = 0.5*lambda, a = 0.001*lambda): Z ~ 80..86 + j42..47 Ohms
         assert!(
@@ -913,5 +1029,84 @@ mod tests {
         assert!(res.feedpoints[0].impedance.re > 0.0);
         // Second dipole center segment must carry significant induced+fed current
         assert!(res.currents[11 + 5].norm() > 1e-3);
+    }
+
+    #[test]
+    fn quarter_wave_monopole_over_pec_ground_has_half_dipole_impedance() {
+        use redneck_core::GroundModel;
+        let mut proj = Project {
+            frequency: FrequencySpec {
+                start_mhz: 300.0,
+                step_mhz: 0.0,
+                count: 1,
+                multiplicative: false,
+            },
+            ground: GroundModel::Perfect,
+            ..Project::default()
+        };
+        proj.geometry.push(GeometryCommand::Wire {
+            tag: 1,
+            segments: 15,
+            start: ExprVec3::new(0.0, 0.0, 0.0),
+            end: ExprVec3::new(0.0, 0.0, "0.25 * lambda"),
+            radius: ExprValue::expr("0.001 * lambda"),
+            length_ratio: None,
+            radius_ratio: None,
+        });
+        proj.excitations.push(Excitation::VoltageSource {
+            tag: 1,
+            segment: 1,
+            voltage: Complex64::new(1.0, 0.0),
+        });
+
+        let res = solve(&proj, 300.0).unwrap();
+        assert!(res.linear_residual < 1e-11);
+        let z = res.feedpoints[0].impedance;
+        // Quarter-wave monopole over PEC ground: Z ~ 36..48 + j15..30 Ohms
+        assert!(z.re > 25.0 && z.re < 55.0, "unexpected monopole Z = {z}");
+    }
+
+    #[test]
+    fn sommerfeld_norton_and_symmetry_solver_work() {
+        use redneck_core::GroundModel;
+        let mut proj = Project {
+            frequency: FrequencySpec {
+                start_mhz: 14.0,
+                step_mhz: 0.0,
+                count: 1,
+                multiplicative: false,
+            },
+            ground: GroundModel::SommerfeldNorton {
+                eps_r: 13.0,
+                sigma_s_per_m: 0.005,
+            },
+            ..Project::default()
+        };
+        // Horizontal dipole at h = 0.25 lambda above real earth (symmetric in X and Y)
+        proj.geometry.push(GeometryCommand::Wire {
+            tag: 1,
+            segments: 15,
+            start: ExprVec3::new("-0.24 * lambda", 0.0, "0.25 * lambda"),
+            end: ExprVec3::new("0.24 * lambda", 0.0, "0.25 * lambda"),
+            radius: ExprValue::num(0.002),
+            length_ratio: None,
+            radius_ratio: None,
+        });
+        proj.excitations.push(Excitation::VoltageSource {
+            tag: 1,
+            segment: 8,
+            voltage: Complex64::new(1.0, 0.0),
+        });
+
+        let res = solve(&proj, 14.0).unwrap();
+        assert!(
+            res.linear_residual < 1e-11,
+            "residual={} backend={}",
+            res.linear_residual,
+            res.backend
+        );
+        assert_eq!(res.backend, "cpu-rayon-sym-lu");
+        let z = res.feedpoints[0].impedance;
+        assert!(z.re > 30.0 && z.re < 120.0, "unexpected Z over earth = {z}");
     }
 }

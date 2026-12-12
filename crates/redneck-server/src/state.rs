@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
 
 use redneck_core::Project;
+use redneck_opt::{IterationRecord, OptimizationResult};
 use redneck_solver::{FarFieldGrid, SolveResult, SweepResult};
 use serde::{Deserialize, Serialize};
 use tokio::sync::broadcast;
@@ -30,6 +31,9 @@ pub enum JobOutput {
     },
     Sweep {
         result: SweepResult,
+    },
+    Optimize {
+        result: Box<OptimizationResult>,
     },
 }
 
@@ -59,6 +63,10 @@ pub enum WsEvent {
         job_id: String,
         iteration: usize,
         relative_residual: f64,
+    },
+    OptimizerIteration {
+        job_id: String,
+        record: IterationRecord,
     },
     JobCompleted {
         job_id: String,
@@ -137,6 +145,13 @@ impl AppState {
             job_id: job_id.to_string(),
             iteration,
             relative_residual,
+        });
+    }
+
+    pub fn emit_optimizer_iteration(&self, job_id: &str, record: IterationRecord) {
+        let _ = self.events_tx.send(WsEvent::OptimizerIteration {
+            job_id: job_id.to_string(),
+            record,
         });
     }
 

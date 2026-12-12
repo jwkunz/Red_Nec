@@ -13,6 +13,9 @@ use redneck_core::{
     lint_project, parse_nec, Excitation, ExprValue, ExprVec3, FrequencySpec, GeometryCommand,
     Project, Severity,
 };
+use redneck_opt::{
+    optimize_project, ObjectiveWeights, OptimizerAlgorithm, OptimizerConfig, ParameterBound,
+};
 use redneck_solver::{
     compute_far_field, run_frequency_sweep, solve_with_options, PrecisionMode, SolveOptions,
 };
@@ -121,6 +124,32 @@ enum Commands {
         /// Bind address (e.g. 127.0.0.1:8080 or 0.0.0.0:8080)
         #[arg(short, long, default_value = "127.0.0.1:8080")]
         bind: String,
+    },
+    /// Run multi-objective antenna optimization over a parametric variable.
+    Optimize {
+        /// Input model path (.nec or .redneck.json)
+        input: PathBuf,
+        /// Parameter name to optimize
+        #[arg(short, long)]
+        param: String,
+        /// Lower bound for parameter
+        #[arg(long)]
+        min: f64,
+        /// Upper bound for parameter
+        #[arg(long)]
+        max: f64,
+        /// Initial parameter value
+        #[arg(long)]
+        initial: f64,
+        /// Algorithm (nelder-mead, de, pso)
+        #[arg(short, long, default_value = "nelder-mead")]
+        algorithm: String,
+        /// Maximum iterations / generations
+        #[arg(long, default_value_t = 25)]
+        iters: usize,
+        /// Optional output path for optimized .redneck.json
+        #[arg(short, long)]
+        output: Option<PathBuf>,
     },
 }
 
@@ -350,6 +379,42 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
             rt.block_on(redneck_server::serve(addr))
                 .map_err(|e| e.to_string())?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Optimize {
+            input,
+            param,
+            min,
+            max,
+            initial,
+            algorithm,
+            iters,
+            output,
+        } => {
+            let project = load_project(&input)?;
+            let alg = match algorithm.to_ascii_lowercase().as_str() {
+                "de" | "differential-evolution" => OptimizerAlgorithm::DifferentialEvolution,
+                "pso" => OptimizerAlgorithm::Pso,
+                _ => OptimizerAlgorithm::NelderMead,
+            };
+            let cfg = OptimizerConfig {
+                algorithm: alg,
+                bounds: vec![ParameterBound {
+                    name: param,
+                    min,
+                    max,
+                    initial,
+                }],
+                weights: ObjectiveWeights::default(),
+                frequencies_mhz: project.frequency.frequencies_mhz(),
+                max_iterations: iters,
+                population_size: 12,
+                seed: 42,
+                precision: PrecisionMode::Mixed,
+            };
+            let res = optimize_project(&project, &cfg, None, |_| {}).map_err(|e| e.to_string())?;
+            let json = serde_json::to_string_pretty(&res).map_err(|e| e.to_string())?;
+            write_output(output.as_deref(), &format!("{json}\n"))?;
             Ok(ExitCode::SUCCESS)
         }
     }

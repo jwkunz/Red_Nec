@@ -62,6 +62,7 @@ footer {{ grid-column: 1 / -1; background: var(--bg-surface); border-top: 1px so
       <button onclick="resetCamera()">Reset</button>
       <select id="precision-select" title="Numerical Precision"><option value="strict_f64">Strict f64</option><option value="mixed">Mixed (f32+f64)</option><option value="fast_f32">Fast f32</option></select>
       <button onclick="runSweep()">Sweep</button>
+      <button onclick="runOptimize()">Optimize</button>
       <button class="primary" onclick="runSolve()">Solve</button>
     </div>
   </header>
@@ -282,6 +283,21 @@ async function runSweep(){{
   const {{ job_id }} = await (await fetch('/api/v1/jobs/sweep', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify({{ project: currentProject, z0_ohm: 50.0 }}) }})).json();
   const jr = await pollJob(job_id);
   if(jr && jr.status === 'completed'){{ lastSweep = jr.output.result; drawSmith(); document.getElementById('status-text').textContent = `Sweep complete (${{lastSweep.points.length}} pts)`; }}
+}}
+async function runOptimize(){{
+  const keys = Object.keys(currentProject.parameters || {{}});
+  if(!keys.length){{ document.getElementById('status-text').textContent = 'Add a numeric parameter to optimize'; return; }}
+  const k = keys[0]; const curVal = Number(currentProject.parameters[k]) || 0.2375;
+  syncFreq(); document.getElementById('status-text').textContent = `Optimizing ${{k}}...`;
+  const config = {{
+    algorithm: 'nelder_mead',
+    bounds: [{{ name: k, min: curVal * 0.7, max: curVal * 1.3, initial: curVal }}],
+    frequencies_mhz: [currentProject.frequency.start_mhz],
+    max_iterations: 15, population_size: 8, seed: 42, precision: 'fast_f32'
+  }};
+  const {{ job_id }} = await (await fetch('/api/v1/jobs/optimize', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify({{ project: currentProject, config }}) }})).json();
+  const jr = await pollJob(job_id);
+  if(jr && jr.status === 'completed'){{ const res = jr.output.result; currentProject = res.best_project; renderInspector(); draw(); document.getElementById('status-text').textContent = `Optimized ${{k}}=${{res.best_params[k].toFixed(4)}} (SWR ${{res.best_swr.toFixed(2)}})`; }}
 }}
 async function toggleNearField(){{
   if(!document.getElementById('toggle-nf').checked){{ draw(); return; }}

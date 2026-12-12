@@ -13,6 +13,7 @@ use redneck_core::{
     build_template, lint_project, list_templates, AntennaTemplate, LintReport, Project,
     TemplateInfo,
 };
+use redneck_opt::{optimize_project, OptimizerConfig};
 use redneck_solver::{
     compute_far_field, compute_near_field, run_frequency_sweep, solve, solve_with_options,
     NearFieldPoint, PrecisionMode, SolveOptions,
@@ -43,6 +44,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/v1/near-field", post(near_field_handler))
         .route("/api/v1/jobs/solve", post(submit_solve_job))
         .route("/api/v1/jobs/sweep", post(submit_sweep_job))
+        .route("/api/v1/jobs/optimize", post(submit_optimize_job))
         .route("/api/v1/jobs/{id}", get(get_job))
         .route("/api/v1/jobs/{id}/cancel", post(cancel_job))
         .route("/api/v1/ws", get(ws_handler))
@@ -235,6 +237,12 @@ pub struct SweepJobRequest {
     pub z0_ohm: f64,
 }
 
+#[derive(Debug, Deserialize, Serialize)]
+pub struct OptimizeJobRequest {
+    pub project: Project,
+    pub config: OptimizerConfig,
+}
+
 fn default_z0() -> f64 {
     50.0
 }
@@ -339,6 +347,61 @@ async fn submit_sweep_job(
         }
         match res {
             Ok(Ok(result)) => state_clone.complete_job(&id_clone, JobOutput::Sweep { result }),
+            Ok(Err(e)) => state_clone.fail_job(&id_clone, e),
+            Err(e) => state_clone.fail_job(&id_clone, e.to_string()),
+        }
+    });
+
+    (StatusCode::ACCEPTED, Json(JobSubmitted { job_id }))
+}
+
+async fn submit_optimize_job(
+    State(state): State<AppState>,
+    Json(req): Json<OptimizeJobRequest>,
+) -> (StatusCode, Json<JobSubmitted>) {
+    let (job_id, cancel) = state.create_job("optimize");
+    let id_clone = job_id.clone();
+    let state_clone = state.clone();
+
+    tokio::spawn(async move {
+        if cancel.load(Ordering::SeqCst) {
+            return;
+        }
+        state_clone.update_progress(&id_clone, JobStatus::Running, 0.05, "Running optimizer");
+        let project = req.project;
+        let config = req.config;
+        let cancel_bg = cancel.clone();
+        let state_bg = state_clone.clone();
+        let id_bg = id_clone.clone();
+
+        let res = tokio::task::spawn_blocking(move || {
+            let max_iters = config.max_iterations.max(1) as f64;
+            optimize_project(&project, &config, Some(&cancel_bg), |rec| {
+                let prog = ((rec.iteration + 1) as f64 / max_iters).clamp(0.05, 0.99);
+                state_bg.update_progress(
+                    &id_bg,
+                    JobStatus::Running,
+                    prog,
+                    &format!("Iter {} best SWR {:.2}", rec.iteration, rec.best_swr),
+                );
+                state_bg.emit_optimizer_iteration(&id_bg, rec.clone());
+            })
+            .map_err(|e| e.to_string())
+        })
+        .await;
+
+        if cancel.load(Ordering::SeqCst) {
+            return;
+        }
+        match res {
+            Ok(Ok(result)) => {
+                state_clone.complete_job(
+                    &id_clone,
+                    JobOutput::Optimize {
+                        result: Box::new(result),
+                    },
+                );
+            }
             Ok(Err(e)) => state_clone.fail_job(&id_clone, e),
             Err(e) => state_clone.fail_job(&id_clone, e.to_string()),
         }

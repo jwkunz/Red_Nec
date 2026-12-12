@@ -460,12 +460,28 @@ let paneVisibility = {{
   status: true
 }};
 let prefs = Object.assign({{ z0: 50, precision: 'strict_f64', axisAlpha: 0.28, showGrid: true, showAxes: true }}, JSON.parse(localStorage.getItem('rednec_prefs') || '{{}}'));
+function cx(v){{
+  if(Array.isArray(v)) return {{ re: Number(v[0]) || 0, im: Number(v[1]) || 0 }};
+  if(v && typeof v === 'object') return {{ re: Number(v.re) || 0, im: Number(v.im) || 0 }};
+  return {{ re: 0, im: 0 }};
+}}
+function normalizeProject(p){{
+  if(p && Array.isArray(p.excitations)){{
+    p.excitations.forEach(ex => {{
+      if((ex.type === 'voltage_source' || ex.type === 'current_slope_source') && ex.voltage && !Array.isArray(ex.voltage)){{
+        const v = cx(ex.voltage);
+        ex.voltage = [v.re, v.im];
+      }}
+    }});
+  }}
+  return p;
+}}
 let currentProject = {{
   schema_version: 1, name: 'Half-Wave Dipole',
   frequency: {{ start_mhz: 300.0, step_mhz: 5.0, count: 5, multiplicative: false }},
   parameters: {{ half_len: '0.2375 * lambda' }},
   geometry: [{{ type: 'wire', tag: 1, segments: 21, start: {{x:0,y:0,z:'-half_len'}}, end: {{x:0,y:0,z:'half_len'}}, radius: 0.001 }}],
-  excitations: [{{ type: 'voltage_source', tag: 1, segment: 11, voltage: {{ re: 1.0, im: 0.0 }} }}],
+  excitations: [{{ type: 'voltage_source', tag: 1, segment: 11, voltage: [1.0, 0.0] }}],
   loads: [], sheaths: [], patches: [], meshes: [], transmission_lines: [], networks: [], ground: {{ type: 'free_space' }}, extended_kernel: false
 }};
 
@@ -544,7 +560,7 @@ function renderRecentsMenu(){{
   recents.forEach((r, idx) => {{
     const btn = document.createElement('button'); btn.className = 'menu-action';
     btn.textContent = r.name;
-    btn.onclick = () => {{ closeMenus(); pushUndo(); currentProject = r.project; renderInspector(); draw(); logMessage('info', `Opened recent: ${{r.name}}`); }};
+    btn.onclick = () => {{ closeMenus(); pushUndo(); currentProject = normalizeProject(r.project); renderInspector(); draw(); logMessage('info', `Opened recent: ${{r.name}}`); }};
     box.appendChild(btn);
   }});
   const sep = document.createElement('div'); sep.className = 'menu-sep'; box.appendChild(sep);
@@ -758,11 +774,11 @@ function draw(){{
   }}
   if(lastSolve && document.getElementById('toggle-currents').checked && lastSolve.currents.length){{
     const ph = (Number(document.getElementById('phase-slider').value) || 0) * Math.PI / 180;
-    const maxI = Math.max(1e-9, ...lastSolve.currents.map(c => Math.hypot(c.re, c.im)));
+    const maxI = Math.max(1e-9, ...lastSolve.currents.map(raw => {{ const c = cx(raw); return Math.hypot(c.re, c.im); }}));
     const n = lastSolve.currents.length;
     for(let i=0;i<n;i++){{
       const z = -0.25 + 0.5 * (i + 0.5) / n;
-      const c = lastSolve.currents[i];
+      const c = cx(lastSolve.currents[i]);
       const inst = (c.re * Math.cos(ph) - c.im * Math.sin(ph)) / maxI;
       line3d([0, 0, z], [inst * 0.25, 0, z], inst >= 0 ? '#f2e2c4' : '#dc2626', 2);
     }}
@@ -791,14 +807,15 @@ function drawSmith(){{
   if(!paneVisibility.plots) return;
   const c = document.getElementById('smith-canvas'); c.width = c.clientWidth; c.height = c.clientHeight;
   const g = c.getContext('2d'); g.fillStyle = '#0b0a0a'; g.fillRect(0,0,c.width,c.height);
-  const cx = c.width/2, cy = c.height/2, R = Math.min(cx,cy)*0.84;
-  g.strokeStyle = '#583828'; g.beginPath(); g.arc(cx,cy,R,0,Math.PI*2); g.stroke();
-  g.strokeStyle = '#3b271e'; g.beginPath(); g.moveTo(cx-R,cy); g.lineTo(cx+R,cy); g.stroke();
-  g.setLineDash([4,3]); g.strokeStyle = '#c81414'; g.beginPath(); g.arc(cx,cy,R/3,0,Math.PI*2); g.stroke(); g.setLineDash([]);
+  const cx0 = c.width/2, cy = c.height/2, R = Math.min(cx0,cy)*0.84;
+  g.strokeStyle = '#583828'; g.beginPath(); g.arc(cx0,cy,R,0,Math.PI*2); g.stroke();
+  g.strokeStyle = '#3b271e'; g.beginPath(); g.moveTo(cx0-R,cy); g.lineTo(cx0+R,cy); g.stroke();
+  g.setLineDash([4,3]); g.strokeStyle = '#c81414'; g.beginPath(); g.arc(cx0,cy,R/3,0,Math.PI*2); g.stroke(); g.setLineDash([]);
   if(!lastSweep || !lastSweep.points.length) return;
   g.strokeStyle = '#f2e2c4'; g.lineWidth = 2; g.beginPath();
   lastSweep.points.forEach((pt, idx) => {{
-    const x = cx + R * pt.gamma.re, y = cy - R * pt.gamma.im;
+    const gm = cx(pt.gamma);
+    const x = cx0 + R * gm.re, y = cy - R * gm.im;
     if(idx===0) g.moveTo(x,y); else g.lineTo(x,y);
   }}); g.stroke();
 }}
@@ -938,9 +955,9 @@ function renderExcitations(){{
     const div = document.createElement('div'); div.className = 'wire-item';
     let title = ex.type, detail = '';
     if(ex.type === 'voltage_source' || ex.type === 'current_slope_source'){{
-      const v = ex.voltage || {{ re: 1, im: 0 }};
+      const v = cx(ex.voltage ?? [1, 0]);
       title = ex.type === 'voltage_source' ? `V-Source (Tag ${{ex.tag}}, Seg ${{ex.segment}})` : `I-Slope (Tag ${{ex.tag}}, Seg ${{ex.segment}})`;
-      detail = `V = ${{Number(v.re).toFixed(2)}} ${{Number(v.im) >= 0 ? '+' : '-'}} j${{Math.abs(Number(v.im)).toFixed(2)}} V`;
+      detail = `V = ${{v.re.toFixed(2)}} ${{v.im >= 0 ? '+' : '-'}} j${{Math.abs(v.im).toFixed(2)}} V`;
     }} else if(ex.type === 'plane_wave'){{
       title = 'Plane Wave';
       detail = `θ=${{ex.theta_deg}}° φ=${{ex.phi_deg}}° η=${{ex.eta_deg}}°`;
@@ -955,7 +972,7 @@ function renderExcitations(){{
 function openExcitationEditor(idx){{
   editingExcitationIdx = idx;
   const isNew = idx < 0 || !currentProject.excitations[idx];
-  const ex = isNew ? {{ type: 'voltage_source', tag: 1, segment: 1, voltage: {{ re: 1.0, im: 0.0 }} }} : currentProject.excitations[idx];
+  const ex = isNew ? {{ type: 'voltage_source', tag: 1, segment: 1, voltage: [1.0, 0.0] }} : currentProject.excitations[idx];
   document.getElementById('ex-modal-title').textContent = isNew ? 'Add Excitation' : `Edit Excitation #${{idx + 1}}`;
   document.getElementById('ex-type').value = ex.type;
   renderExcitationTypeFields(ex);
@@ -970,13 +987,13 @@ function renderExcitationTypeFields(exOverride){{
       .filter(g => g.tag !== undefined)
       .map(g => `<option value="${{g.tag}}" ${{Number(ex.tag) === Number(g.tag) ? 'selected' : ''}}>Tag ${{g.tag}} (${{g.type}}, ${{g.segments ?? '?'}} segs)</option>`)
       .join('');
-    const v = ex.voltage || {{ re: 1.0, im: 0.0 }};
+    const v = cx(ex.voltage ?? [1.0, 0.0]);
     box.innerHTML = `
       <label>Source Element (Tag)</label>
       <div class="row"><select id="ex-tag-sel" onchange="document.getElementById('ex-tag').value=this.value"><option value="">Custom tag...</option>${{tagOpts}}</select><input id="ex-tag" type="number" min="0" value="${{ex.tag ?? 1}}" style="max-width:90px"/></div>
       <label>Segment Index (1-based within tag)</label>
       <input id="ex-seg" type="number" min="1" style="width:100%" value="${{ex.segment ?? 1}}"/>
-      <div class="row"><div style="flex:1"><label>Voltage Real (V)</label><input id="ex-vre" type="number" step="0.1" value="${{v.re ?? 1.0}}"/></div><div style="flex:1"><label>Voltage Imag (V)</label><input id="ex-vim" type="number" step="0.1" value="${{v.im ?? 0.0}}"/></div></div>`;
+      <div class="row"><div style="flex:1"><label>Voltage Real (V)</label><input id="ex-vre" type="number" step="0.1" value="${{v.re}}"/></div><div style="flex:1"><label>Voltage Imag (V)</label><input id="ex-vim" type="number" step="0.1" value="${{v.im}}"/></div></div>`;
   }} else if(type === 'plane_wave'){{
     box.innerHTML = `
       <div class="row"><div style="flex:1"><label>Theta (deg)</label><input id="ex-th" type="number" step="1" value="${{ex.theta_deg ?? 90}}"/></div><div style="flex:1"><label>Phi (deg)</label><input id="ex-ph" type="number" step="1" value="${{ex.phi_deg ?? 0}}"/></div></div>
@@ -997,7 +1014,7 @@ function saveExcitationEditor(){{
       type,
       tag: Math.max(0, Number(document.getElementById('ex-tag').value) || 0),
       segment: Math.max(1, Number(document.getElementById('ex-seg').value) || 1),
-      voltage: {{ re: Number(document.getElementById('ex-vre').value) || 0, im: Number(document.getElementById('ex-vim').value) || 0 }}
+      voltage: [Number(document.getElementById('ex-vre').value) || 0, Number(document.getElementById('ex-vim').value) || 0]
     }};
   }} else if(type === 'plane_wave'){{
     ex = {{
@@ -1178,7 +1195,7 @@ async function runSolve(){{
   }}
   const {{ job_id }} = await resp.json();
   const jr = await pollJob(job_id);
-  if(jr && jr.status === 'completed'){{ const r = jr.output.result; lastSolve = r; const z = r.feedpoints[0].impedance; lastFarField = jr.output.far_field;
+  if(jr && jr.status === 'completed'){{ const r = jr.output.result; lastSolve = r; const z = cx(r.feedpoints[0].impedance); lastFarField = jr.output.far_field;
     const z0 = prefs.z0 || 50;
     document.getElementById('res-z').textContent = `${{z.re.toFixed(2)}} ${{z.im>=0?'+':'-'}} j${{Math.abs(z.im).toFixed(2)}} Ω`;
     const gr = ((z.re-z0)*(z.re+z0)+z.im*z.im)/((z.re+z0)**2+z.im**2), gi = (2*z0*z.im)/((z.re+z0)**2+z.im**2);

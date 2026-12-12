@@ -175,6 +175,18 @@ impl FrequencySpec {
     }
 }
 
+/// NEC-4 dielectric insulation sheath on wire segments (`IS` card).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct InsulatedSheath {
+    pub tag: u32,
+    pub seg_start: usize,
+    pub seg_end: usize,
+    pub eps_r: f64,
+    pub sigma_s_per_m: f64,
+    /// Outer radius of the dielectric sheath in meters (must exceed wire radius).
+    pub outer_radius_m: f64,
+}
+
 /// Top-level versioned `.redneck.json` project document.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Project {
@@ -194,6 +206,8 @@ pub struct Project {
     pub excitations: Vec<Excitation>,
     #[serde(default)]
     pub loads: Vec<Load>,
+    #[serde(default)]
+    pub sheaths: Vec<InsulatedSheath>,
     #[serde(default)]
     pub transmission_lines: Vec<TransmissionLine>,
     #[serde(default)]
@@ -216,6 +230,7 @@ impl Default for Project {
             geometry: Vec::new(),
             excitations: Vec::new(),
             loads: Vec::new(),
+            sheaths: Vec::new(),
             transmission_lines: Vec::new(),
             networks: Vec::new(),
             ground: GroundModel::FreeSpace,

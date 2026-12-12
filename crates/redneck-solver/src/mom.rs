@@ -13,6 +13,7 @@ use crate::error::SolverError;
 use crate::ground::{mirror_z, GroundContext};
 use crate::linalg::{DenseMatrix, LuFactorization};
 use crate::loads::{apply_loads_to_matrix, assemble_port_networks, compute_segment_loads};
+use crate::nec4::{apply_stepped_radius_junction_correction, compute_sheath_impedances};
 use crate::symmetry::PlanarSymmetry;
 
 /// Vacuum permittivity (F/m).
@@ -120,7 +121,10 @@ pub fn build_rooftop_bases_with_ground(soa: &SegmentSoA, has_ground: bool) -> Ve
 
     let mut bases = Vec::new();
     for (pos, members) in nodes {
-        let grounded = has_ground && pos.z.abs() <= 1e-5;
+        let all_above = members
+            .iter()
+            .all(|&(s, _)| soa.z1[s] >= -1e-5 && soa.z2[s] >= -1e-5);
+        let grounded = has_ground && pos.z.abs() <= 1e-5 && all_above;
         if grounded {
             // Every segment touching z = 0 gets a half-rooftop basis into ground
             for &(sk, is_endk) in &members {
@@ -414,6 +418,24 @@ pub fn assemble_matrix(
     };
     let j_omega_mu = Complex64::new(0.0, omega * MU0);
     let inv_j_omega_eps = Complex64::new(0.0, -1.0 / (omega * EPS0));
+    let eps_ground = match ground {
+        GroundContext::FreeSpace => Complex64::new(1.0, 0.0),
+        GroundContext::Perfect => Complex64::new(1.0, -1e9),
+        GroundContext::ReflectionCoefficient { eps_tilde }
+        | GroundContext::RadialScreen { eps_tilde, .. } => *eps_tilde,
+        GroundContext::SommerfeldNorton { table } => table.eps_tilde,
+        GroundContext::TwoMediumCliff { eps_tilde_1, .. } => *eps_tilde_1,
+    };
+    let sqrt_eps = {
+        let r = eps_ground.sqrt();
+        if r.im > 0.0 {
+            -r
+        } else {
+            r
+        }
+    };
+    let alpha_g = (-k * sqrt_eps.im).max(0.0);
+    let trans_coeff = Complex64::new(2.0, 0.0) / (Complex64::new(1.0, 0.0) + sqrt_eps);
 
     let mut data = vec![Complex64::new(0.0, 0.0); m_dim * m_dim];
     data.par_chunks_mut(m_dim).enumerate().for_each(|(p, row)| {
@@ -427,11 +449,32 @@ pub fn assemble_matrix(
                 let p1_p = soa.start(sp);
                 let seg_p = soa.end(sp) - p1_p;
                 let cp = soa.center(sp);
+                let p_buried = !ground.is_free_space() && cp.z < -1e-9;
                 for &(sq, sgn_q, tau_q, ramp_q) in q_halves.iter().flatten() {
                     let uq = soa.dir(sq);
                     let dl_q = soa.length[sq];
+                    let cq = soa.center(sq);
+                    let q_buried = !ground.is_free_space() && cq.z < -1e-9;
+
                     let g_scalar = psi[sp * n_seg + sq];
-                    let scalar_term = inv_j_omega_eps * (tau_p * tau_q) * g_scalar;
+                    let scalar_eps_scale = if p_buried && q_buried {
+                        Complex64::new(1.0, 0.0) / eps_ground
+                    } else if p_buried != q_buried {
+                        trans_coeff
+                    } else {
+                        Complex64::new(1.0, 0.0)
+                    };
+                    let damp = if p_buried && q_buried {
+                        (-alpha_g * cp.dist(cq)).exp()
+                    } else if p_buried != q_buried {
+                        let depth = cp.z.abs().min(cq.z.abs()) + 0.5 * (cp.z - cq.z).abs();
+                        (-alpha_g * depth * 0.5).exp()
+                    } else {
+                        1.0
+                    };
+
+                    let scalar_term =
+                        inv_j_omega_eps * scalar_eps_scale * (tau_p * tau_q) * g_scalar * damp;
 
                     let dot_u = up.dot(uq);
                     let vec_term = if dot_u.abs() > 1e-12 {
@@ -457,29 +500,44 @@ pub fn assemble_matrix(
                         } else {
                             g_scalar * 0.25
                         };
-                        j_omega_mu * (dl_p * dl_q * (sgn_p * sgn_q) * dot_u) * g_vec
+                        let vec_scale = if p_buried != q_buried {
+                            trans_coeff * damp
+                        } else {
+                            Complex64::new(damp, 0.0)
+                        };
+                        j_omega_mu * (dl_p * dl_q * (sgn_p * sgn_q) * dot_u) * g_vec * vec_scale
                     } else {
                         Complex64::new(0.0, 0.0)
                     };
 
                     sum += vec_term + scalar_term;
 
-                    // Ground image contribution
+                    // Ground image contribution (only when both segments are on the same side of z = 0)
                     if let Some(ref img_table) = psi_img {
-                        let cq = soa.center(sq);
-                        let (rv, rh) = ground.image_reflection(cp, cq);
-                        let g_img = img_table[sp * n_seg + sq];
-                        let dot_xy = up.x * uq.x + up.y * uq.y;
-                        let dot_z = up.z * uq.z;
-                        let img_vec_dot = rh * dot_xy + rv * dot_z;
-                        let img_vec = j_omega_mu
-                            * (0.25 * dl_p * dl_q * (sgn_p * sgn_q))
-                            * img_vec_dot
-                            * g_img;
-                        let vz2 = uq.z * uq.z;
-                        let r_charge = -rv * vz2 + rh * (1.0 - vz2);
-                        let img_scalar = inv_j_omega_eps * (tau_p * tau_q) * r_charge * g_img;
-                        sum += img_vec + img_scalar;
+                        if p_buried == q_buried {
+                            let (rv_raw, rh_raw) = ground.image_reflection(cp, cq);
+                            let (rv, rh) = if p_buried {
+                                (-rv_raw, -rh_raw)
+                            } else {
+                                (rv_raw, rh_raw)
+                            };
+                            let g_img = img_table[sp * n_seg + sq] * damp;
+                            let dot_xy = up.x * uq.x + up.y * uq.y;
+                            let dot_z = up.z * uq.z;
+                            let img_vec_dot = rh * dot_xy + rv * dot_z;
+                            let img_vec = j_omega_mu
+                                * (0.25 * dl_p * dl_q * (sgn_p * sgn_q))
+                                * img_vec_dot
+                                * g_img;
+                            let vz2 = uq.z * uq.z;
+                            let r_charge = -rv * vz2 + rh * (1.0 - vz2);
+                            let img_scalar = inv_j_omega_eps
+                                * scalar_eps_scale
+                                * (tau_p * tau_q)
+                                * r_charge
+                                * g_img;
+                            sum += img_vec + img_scalar;
+                        }
                     }
                 }
             }
@@ -671,8 +729,13 @@ pub fn solve_with_options(
     }
 
     let mut z_mat = assemble_matrix(&soa, &bases, freq_mhz, project.extended_kernel, &ground);
-    let seg_loads = compute_segment_loads(&soa, &project.loads, freq_mhz);
+    let mut seg_loads = compute_segment_loads(&soa, &project.loads, freq_mhz);
+    let sheath_loads = compute_sheath_impedances(&soa, &project.sheaths, &project.ground, freq_mhz);
+    for (zl, zs) in seg_loads.iter_mut().zip(sheath_loads.iter()) {
+        *zl += *zs;
+    }
     apply_loads_to_matrix(&mut z_mat, &bases, &seg_loads);
+    apply_stepped_radius_junction_correction(&mut z_mat, &soa, &bases, freq_mhz);
 
     let AssembledRhs {
         rhs,

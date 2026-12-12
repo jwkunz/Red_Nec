@@ -6,8 +6,8 @@ use crate::error::CoreError;
 use crate::expr::ExprValue;
 use crate::geometry::{ExprVec3, GeometryCommand};
 use crate::project::{
-    Excitation, FrequencySpec, GroundModel, Load, Project, TransmissionLine, TwoPortNetwork,
-    SCHEMA_VERSION,
+    Excitation, FrequencySpec, GroundModel, InsulatedSheath, Load, Project, TransmissionLine,
+    TwoPortNetwork, SCHEMA_VERSION,
 };
 
 /// Parses a NEC-2 / 4NEC2 / EZNEC / NEC-4 card deck string into a [`Project`].
@@ -469,6 +469,20 @@ pub fn parse_nec(input: &str) -> Result<Project, CoreError> {
                     .unwrap_or(0);
                 project.extended_kernel = flag != -1;
             }
+            "IS" => {
+                let fields = split_fields(clean_rest);
+                if fields.len() < 6 {
+                    return Err(nec_err(line_no, "IS card requires 6 fields"));
+                }
+                project.sheaths.push(InsulatedSheath {
+                    tag: parse_u32(fields[0], line_no, "IS tag")?,
+                    seg_start: parse_usize(fields[1], line_no, "IS seg_start")?,
+                    seg_end: parse_usize(fields[2], line_no, "IS seg_end")?,
+                    eps_r: parse_f64(fields[3], line_no, "IS eps_r")?,
+                    sigma_s_per_m: parse_f64(fields[4], line_no, "IS sigma")?,
+                    outer_radius_m: parse_f64(fields[5], line_no, "IS outer_radius")?,
+                });
+            }
             "RP" | "XQ" | "EN" | "PT" | "PQ" | "NE" | "NH" | "KH" => {}
             _ => {}
         }
@@ -719,6 +733,18 @@ pub fn export_nec(project: &Project) -> String {
         }
     }
 
+    for sh in &project.sheaths {
+        out.push_str(&format!(
+            "IS {} {} {} {} {} {}\n",
+            sh.tag,
+            sh.seg_start,
+            sh.seg_end,
+            format_num(sh.eps_r),
+            format_num(sh.sigma_s_per_m),
+            format_num(sh.outer_radius_m),
+        ));
+    }
+
     for tl in &project.transmission_lines {
         let z0 = if tl.crossed { -tl.z0_ohm } else { tl.z0_ohm };
         out.push_str(&format!(
@@ -847,6 +873,7 @@ fn is_known_card(card: &str) -> bool {
             | "FR"
             | "EX"
             | "LD"
+            | "IS"
             | "TL"
             | "NT"
             | "GN"

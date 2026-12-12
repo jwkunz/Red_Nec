@@ -20,8 +20,8 @@ pub use geometry::{compile_geometry, ExprVec3, GeometryCommand, SegmentSoA, Vec3
 pub use linter::{lint_project, lint_segments, Diagnostic, LintReport, Severity};
 pub use nec::{export_nec, parse_nec};
 pub use project::{
-    Excitation, FrequencySpec, GroundModel, Load, Project, TransmissionLine, TwoPortNetwork,
-    SCHEMA_VERSION,
+    Excitation, FrequencySpec, GroundModel, InsulatedSheath, Load, Project, TransmissionLine,
+    TwoPortNetwork, SCHEMA_VERSION,
 };
 pub use templates::{build_template, list_templates, AntennaTemplate, TemplateInfo};
 

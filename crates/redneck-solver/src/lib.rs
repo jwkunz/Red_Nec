@@ -8,6 +8,7 @@ pub mod linalg;
 pub mod loads;
 pub mod mom;
 pub mod nec4;
+pub mod rwg;
 pub mod symmetry;
 
 pub use compute::{
@@ -36,6 +37,10 @@ pub use mom::{
 pub use nec4::{
     apply_stepped_radius_junction_correction, classify_segment_media, compute_sheath_impedances,
     ground_complex_permittivity, ground_wavenumber, SegmentMedium,
+};
+pub use rwg::{
+    assemble_rwg_matrix, build_rwg_bases, detect_wire_surface_junctions, solve_mfie_patches,
+    solve_rwg_plane_wave, RwgBasis, RwgSolveResult, SurfaceFormulation, WireSurfaceJunction,
 };
 pub use symmetry::{PlanarSymmetry, SymmetryPlane};
 

@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::CoreError;
 use crate::expr::{EvalContext, ExprValue};
 use crate::geometry::{compile_geometry, GeometryCommand, SegmentSoA};
+use crate::mesh::{SurfacePatch, TriMesh};
 
 /// Current `.redneck.json` schema version.
 pub const SCHEMA_VERSION: u32 = 1;
@@ -203,6 +204,10 @@ pub struct Project {
     #[serde(default)]
     pub geometry: Vec<GeometryCommand>,
     #[serde(default)]
+    pub patches: Vec<SurfacePatch>,
+    #[serde(default)]
+    pub meshes: Vec<TriMesh>,
+    #[serde(default)]
     pub excitations: Vec<Excitation>,
     #[serde(default)]
     pub loads: Vec<Load>,
@@ -228,6 +233,8 @@ impl Default for Project {
             frequency: FrequencySpec::default(),
             parameters: BTreeMap::new(),
             geometry: Vec::new(),
+            patches: Vec::new(),
+            meshes: Vec::new(),
             excitations: Vec::new(),
             loads: Vec::new(),
             sheaths: Vec::new(),

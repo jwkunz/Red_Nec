@@ -120,6 +120,7 @@ pub struct ViewportScene {
     pub grid_lines: Vec<Vertex3D>,
     pub wire_lines: Vec<Vertex3D>,
     pub marker_lines: Vec<Vertex3D>,
+    pub mesh_triangles: Vec<Vertex3D>,
 }
 
 impl ViewportScene {
@@ -195,6 +196,20 @@ impl ViewportScene {
                         let r = (soa.length[idx] as f32 * 0.3).clamp(0.01, 0.06);
                         scene.push_crosshair(c, r, DARK_THEME.load_color);
                     }
+                }
+            }
+        }
+
+        // Conducting surface meshes (STL/OBJ/RWG)
+        let mesh_col = [0.65, 0.45, 0.30, 0.55];
+        for mesh in &project.meshes {
+            for &[a, b, c] in &mesh.triangles {
+                for &idx in &[a, b, c] {
+                    let v = mesh.vertices[idx];
+                    scene.mesh_triangles.push(Vertex3D {
+                        position: [v.x as f32, v.y as f32, v.z as f32],
+                        color: mesh_col,
+                    });
                 }
             }
         }

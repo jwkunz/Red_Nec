@@ -4,7 +4,8 @@ use num_complex::Complex64;
 
 use crate::error::CoreError;
 use crate::expr::ExprValue;
-use crate::geometry::{ExprVec3, GeometryCommand};
+use crate::geometry::{ExprVec3, GeometryCommand, Vec3};
+use crate::mesh::SurfacePatch;
 use crate::project::{
     Excitation, FrequencySpec, GroundModel, InsulatedSheath, Load, Project, TransmissionLine,
     TwoPortNetwork, SCHEMA_VERSION,
@@ -481,6 +482,25 @@ pub fn parse_nec(input: &str) -> Result<Project, CoreError> {
                     eps_r: parse_f64(fields[3], line_no, "IS eps_r")?,
                     sigma_s_per_m: parse_f64(fields[4], line_no, "IS sigma")?,
                     outer_radius_m: parse_f64(fields[5], line_no, "IS outer_radius")?,
+                });
+            }
+            "SP" => {
+                let fields = split_fields(clean_rest);
+                if fields.len() < 8 {
+                    return Err(nec_err(line_no, "SP card requires 8 fields"));
+                }
+                let x = parse_f64(fields[2], line_no, "SP x")?;
+                let y = parse_f64(fields[3], line_no, "SP y")?;
+                let z = parse_f64(fields[4], line_no, "SP z")?;
+                let elev = parse_f64(fields[5], line_no, "SP elev")?.to_radians();
+                let azim = parse_f64(fields[6], line_no, "SP azim")?.to_radians();
+                let area = parse_f64(fields[7], line_no, "SP area")?.max(1e-9);
+                let normal =
+                    Vec3::new(elev.cos() * azim.cos(), elev.cos() * azim.sin(), elev.sin());
+                project.patches.push(SurfacePatch {
+                    center: Vec3::new(x, y, z),
+                    normal,
+                    area_m2: area,
                 });
             }
             "RP" | "XQ" | "EN" | "PT" | "PQ" | "NE" | "NH" | "KH" => {}

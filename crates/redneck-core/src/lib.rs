@@ -1,6 +1,7 @@
 //! Core geometry AST, parametric expression engine, validation linter, and file I/O.
 
 pub mod error;
+pub mod export;
 pub mod expr;
 pub mod geometry;
 pub mod linter;
@@ -8,6 +9,11 @@ pub mod nec;
 pub mod project;
 
 pub use error::CoreError;
+pub use export::{
+    export_currents_csv, export_far_field_csv, export_near_field_csv, export_sweep_csv,
+    export_touchstone_s1p, export_touchstone_snp, reflection_coeff, return_loss_db, swr_from_gamma,
+    SweepExportRow,
+};
 pub use expr::{eval_expression, EvalContext, ExprValue, SPEED_OF_LIGHT};
 pub use geometry::{compile_geometry, ExprVec3, GeometryCommand, SegmentSoA, Vec3};
 pub use linter::{lint_project, lint_segments, Diagnostic, LintReport, Severity};

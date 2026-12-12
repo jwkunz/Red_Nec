@@ -1,6 +1,7 @@
 //! Electromagnetic MoM, surface patch/RWG, and GPU/CPU compute solver.
 
 pub mod error;
+pub mod fields;
 pub mod ground;
 pub mod linalg;
 pub mod loads;
@@ -8,6 +9,11 @@ pub mod mom;
 pub mod symmetry;
 
 pub use error::SolverError;
+pub use fields::{
+    compute_far_field, compute_near_field, compute_polar_cut_metrics, eval_far_field_direction,
+    run_frequency_sweep, FarFieldGrid, FarFieldPoint, NearFieldPoint, PolarCutMetrics, SweepPoint,
+    SweepResult,
+};
 pub use ground::{complex_permittivity, fresnel_reflection, GroundContext, SommerfeldTable};
 pub use linalg::{DenseMatrix, LuFactorization};
 pub use loads::{

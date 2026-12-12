@@ -4,6 +4,7 @@ pub mod compute;
 pub mod error;
 pub mod fields;
 pub mod ground;
+pub mod iterative;
 pub mod linalg;
 pub mod loads;
 pub mod mom;
@@ -23,6 +24,10 @@ pub use fields::{
     SweepResult,
 };
 pub use ground::{complex_permittivity, fresnel_reflection, GroundContext, SommerfeldTable};
+pub use iterative::{
+    solve_bicgstab, solve_fgmres, solve_gmres, BlockJacobiPreconditioner, HMatrixOperator,
+    IdentityPreconditioner, IterativeConfig, IterativeResult, LinearOperator, Preconditioner,
+};
 pub use linalg::{DenseMatrix, LuFactorization};
 pub use loads::{
     apply_loads_to_matrix, assemble_port_networks, compute_segment_loads, skin_effect_impedance,

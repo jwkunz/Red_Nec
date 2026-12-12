@@ -55,6 +55,11 @@ pub enum WsEvent {
         progress: f64,
         message: String,
     },
+    SolverResidual {
+        job_id: String,
+        iteration: usize,
+        relative_residual: f64,
+    },
     JobCompleted {
         job_id: String,
     },
@@ -124,6 +129,14 @@ impl AppState {
             status,
             progress,
             message: message.to_string(),
+        });
+    }
+
+    pub fn emit_residual(&self, job_id: &str, iteration: usize, relative_residual: f64) {
+        let _ = self.events_tx.send(WsEvent::SolverResidual {
+            job_id: job_id.to_string(),
+            iteration,
+            relative_residual,
         });
     }
 

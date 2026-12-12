@@ -22,6 +22,9 @@ pub enum CoreError {
     #[error("unsupported schema version {found} (max supported: {supported})")]
     UnsupportedSchemaVersion { found: u32, supported: u32 },
 
+    #[error("NEC parse error at line {line}: {message}")]
+    NecParse { line: usize, message: String },
+
     #[error("serialization error: {0}")]
     Serialization(#[from] serde_json::Error),
 }

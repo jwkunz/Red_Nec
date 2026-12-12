@@ -3,11 +3,13 @@
 pub mod error;
 pub mod expr;
 pub mod geometry;
+pub mod nec;
 pub mod project;
 
 pub use error::CoreError;
 pub use expr::{eval_expression, EvalContext, ExprValue, SPEED_OF_LIGHT};
 pub use geometry::{compile_geometry, ExprVec3, GeometryCommand, SegmentSoA, Vec3};
+pub use nec::{export_nec, parse_nec};
 pub use project::{
     Excitation, FrequencySpec, GroundModel, Load, Project, TransmissionLine, TwoPortNetwork,
     SCHEMA_VERSION,

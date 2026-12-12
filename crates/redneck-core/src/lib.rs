@@ -1,5 +1,18 @@
 //! Core geometry AST, parametric expression engine, validation linter, and file I/O.
 
+pub mod error;
+pub mod expr;
+pub mod geometry;
+pub mod project;
+
+pub use error::CoreError;
+pub use expr::{eval_expression, EvalContext, ExprValue, SPEED_OF_LIGHT};
+pub use geometry::{compile_geometry, ExprVec3, GeometryCommand, SegmentSoA, Vec3};
+pub use project::{
+    Excitation, FrequencySpec, GroundModel, Load, Project, TransmissionLine, TwoPortNetwork,
+    SCHEMA_VERSION,
+};
+
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[cfg(test)]

@@ -8,3 +8,7 @@ repository.workspace = true
 description = "Core geometry AST, parametric engine, linter, and file I/O for Red_Neck"
 
 [dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+num-complex.workspace = true

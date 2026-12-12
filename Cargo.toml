@@ -10,7 +10,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.0.1"
+version = "0.1.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 authors = ["Jakob Kunzler <jake.kunzler@gmail.com>"]
@@ -21,3 +21,7 @@ redneck-core = { path = "crates/redneck-core" }
 redneck-solver = { path = "crates/redneck-solver" }
 redneck-opt = { path = "crates/redneck-opt" }
 redneck-server = { path = "crates/redneck-server" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+num-complex = { version = "0.4", features = ["serde"] }

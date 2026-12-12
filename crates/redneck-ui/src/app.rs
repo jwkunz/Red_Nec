@@ -68,7 +68,8 @@ footer {{ grid-column: 1 / -1; background: var(--bg-surface); border-top: 1px so
     <div class="panel-title">Project &amp; Frequency (MHz)</div>
     <div class="row"><input id="freq-input" type="number" step="0.1" value="300.0" title="Start MHz"/><input id="step-input" type="number" step="0.1" value="5.0" title="Step MHz"/><input id="count-input" type="number" value="5" title="Count"/></div>
     <div class="panel-title">3D Overlay</div>
-    <div class="row"><label style="font-size:12px"><input id="toggle-pattern" type="checkbox" checked onchange="draw()"/> 3D Pattern</label></div>
+    <div class="row"><label style="font-size:12px"><input id="toggle-pattern" type="checkbox" checked onchange="draw()"/> 3D Pattern</label><label style="font-size:12px"><input id="toggle-currents" type="checkbox" checked onchange="draw()"/> Currents</label><label style="font-size:12px"><input id="toggle-nf" type="checkbox" onchange="toggleNearField()"/> Near-Field</label></div>
+    <div class="row"><label style="font-size:12px;width:100%">Phase <input id="phase-slider" type="range" min="0" max="360" value="0" oninput="draw()"/></label></div>
     <div class="panel-title">Parametric Variables</div>
     <div id="param-list"></div>
     <div class="panel-title">Add Wire (GW)</div>
@@ -105,7 +106,7 @@ footer {{ grid-column: 1 / -1; background: var(--bg-surface); border-top: 1px so
 const canvas = document.getElementById('viewport');
 const ctx = canvas.getContext('2d');
 let yaw = 0.78, pitch = 0.45, dist = 2.4, dragging = false, lx = 0, ly = 0;
-let undoStack = [], redoStack = [], lastFarField = null, lastSweep = null;
+let undoStack = [], redoStack = [], lastFarField = null, lastSweep = null, lastSolve = null, lastNearField = null;
 let currentProject = {{
   schema_version: 1, name: 'Half-Wave Dipole',
   frequency: {{ start_mhz: 300.0, step_mhz: 5.0, count: 5, multiplicative: false }},
@@ -158,8 +159,28 @@ function draw(){{
       ctx.fillRect(s[0]-1, s[1]-1, 2, 2);
     }}
   }}
+  if(lastNearField && document.getElementById('toggle-nf').checked){{
+    const maxE = Math.max(1e-6, ...lastNearField.map(p => p.e_mag_v_per_m));
+    for(const p of lastNearField){{
+      const norm = Math.min(1, p.e_mag_v_per_m / maxE);
+      const s = project3d(p.position);
+      ctx.fillStyle = p.power_density_w_per_m2 > 10.0 ? 'rgba(242,226,196,0.9)' : `rgba(220,38,38,${{(0.15 + 0.7 * norm).toFixed(2)}})`;
+      ctx.fillRect(s[0]-3, s[1]-3, 6, 6);
+    }}
+  }}
   for(const g of currentProject.geometry){{
     if(g.type === 'wire'){{ line3d([numOr(g.start.x,0), numOr(g.start.y,0), numOr(g.start.z,-0.25)], [numOr(g.end.x,0), numOr(g.end.y,0), numOr(g.end.z,0.25)], '#f0d0a0', 3); }}
+  }}
+  if(lastSolve && document.getElementById('toggle-currents').checked && lastSolve.currents.length){{
+    const ph = (Number(document.getElementById('phase-slider').value) || 0) * Math.PI / 180;
+    const maxI = Math.max(1e-9, ...lastSolve.currents.map(c => Math.hypot(c.re, c.im)));
+    const n = lastSolve.currents.length;
+    for(let i=0;i<n;i++){{
+      const z = -0.25 + 0.5 * (i + 0.5) / n;
+      const c = lastSolve.currents[i];
+      const inst = (c.re * Math.cos(ph) - c.im * Math.sin(ph)) / maxI;
+      line3d([0, 0, z], [inst * 0.25, 0, z], inst >= 0 ? '#f2e2c4' : '#dc2626', 2);
+    }}
   }}
   const fp = project3d([0,0,0]); ctx.fillStyle = '#e01e1e'; ctx.beginPath(); ctx.arc(fp[0], fp[1], 5, 0, Math.PI*2); ctx.fill();
 }}
@@ -242,7 +263,7 @@ async function runSolve(){{
   document.getElementById('lint-box').textContent = `${{lint.segment_count}} segs, ${{lint.diagnostics.length}} diagnostic(s)`;
   const {{ job_id }} = await (await fetch('/api/v1/jobs/solve', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify({{ project: currentProject, freq_mhz: currentProject.frequency.start_mhz, include_far_field: true }}) }})).json();
   const jr = await pollJob(job_id);
-  if(jr && jr.status === 'completed'){{ const r = jr.output.result; const z = r.feedpoints[0].impedance; lastFarField = jr.output.far_field;
+  if(jr && jr.status === 'completed'){{ const r = jr.output.result; lastSolve = r; const z = r.feedpoints[0].impedance; lastFarField = jr.output.far_field;
     document.getElementById('res-z').textContent = `${{z.re.toFixed(2)}} ${{z.im>=0?'+':'-'}} j${{Math.abs(z.im).toFixed(2)}} Ω`;
     const gr = ((z.re-50)*(z.re+50)+z.im*z.im)/((z.re+50)**2+z.im**2), gi = (2*50*z.im)/((z.re+50)**2+z.im**2);
     const g = Math.min(0.9999, Math.hypot(gr, gi));
@@ -259,6 +280,13 @@ async function runSweep(){{
   const {{ job_id }} = await (await fetch('/api/v1/jobs/sweep', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify({{ project: currentProject, z0_ohm: 50.0 }}) }})).json();
   const jr = await pollJob(job_id);
   if(jr && jr.status === 'completed'){{ lastSweep = jr.output.result; drawSmith(); document.getElementById('status-text').textContent = `Sweep complete (${{lastSweep.points.length}} pts)`; }}
+}}
+async function toggleNearField(){{
+  if(!document.getElementById('toggle-nf').checked){{ draw(); return; }}
+  syncFreq(); document.getElementById('status-text').textContent = 'Computing near-field slice...';
+  lastNearField = await (await fetch('/api/v1/near-field', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify({{ project: currentProject, freq_mhz: currentProject.frequency.start_mhz }}) }})).json();
+  document.getElementById('status-text').textContent = `Near-field slice ready (${{lastNearField.length}} pts)`;
+  draw();
 }}
 loadTemplates(); renderInspector(); resize();
 </script>

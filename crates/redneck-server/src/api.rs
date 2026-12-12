@@ -13,7 +13,9 @@ use redneck_core::{
     build_template, lint_project, list_templates, AntennaTemplate, LintReport, Project,
     TemplateInfo,
 };
-use redneck_solver::{compute_far_field, run_frequency_sweep, solve};
+use redneck_solver::{
+    compute_far_field, compute_near_field, run_frequency_sweep, solve, NearFieldPoint,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tower_http::cors::CorsLayer;
@@ -37,6 +39,7 @@ pub fn build_router(state: AppState) -> Router {
             get(get_project).put(update_project).delete(delete_project),
         )
         .route("/api/v1/lint", post(lint_handler))
+        .route("/api/v1/near-field", post(near_field_handler))
         .route("/api/v1/jobs/solve", post(submit_solve_job))
         .route("/api/v1/jobs/sweep", post(submit_sweep_job))
         .route("/api/v1/jobs/{id}", get(get_job))
@@ -59,6 +62,27 @@ async fn health() -> Json<HealthResponse> {
         version: redneck_core::VERSION,
         status: "ok",
     })
+}
+
+#[derive(Debug, Deserialize)]
+struct NearFieldRequest {
+    project: Project,
+    freq_mhz: Option<f64>,
+    #[serde(default)]
+    slice: redneck_ui::NearFieldSliceSpec,
+}
+
+async fn near_field_handler(
+    Json(req): Json<NearFieldRequest>,
+) -> Result<Json<Vec<NearFieldPoint>>, (StatusCode, String)> {
+    let freq = req.freq_mhz.unwrap_or(req.project.frequency.start_mhz);
+    let soa = req
+        .project
+        .compile_segments(freq)
+        .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
+    let solved = solve(&req.project, freq).map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
+    let pts = req.slice.sample_points();
+    Ok(Json(compute_near_field(&soa, &solved, &req.project, &pts)))
 }
 
 async fn serve_logo() -> Response {

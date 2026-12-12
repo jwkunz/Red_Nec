@@ -1,12 +1,17 @@
 //! Pure-Rust Leptos WASM UI and `wgpu` 3D viewport for Red_Neck.
 
 pub mod app;
+pub mod currents_nearfield;
 pub mod editor;
 pub mod plots;
 pub mod theme;
 pub mod viewport;
 
 pub use app::render_app_shell_html;
+pub use currents_nearfield::{
+    build_current_overlay, build_near_field_slice_mesh, CurrentOverlay, NearFieldSliceMesh,
+    NearFieldSliceSpec, SlicePlane,
+};
 pub use editor::{AxisLock, EditorCommand, EditorState, SnapSettings};
 pub use plots::{
     build_radiation_pattern_mesh, render_polar_cut_svg, render_smith_chart_svg, render_sweep_svg,

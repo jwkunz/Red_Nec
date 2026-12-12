@@ -1,0 +1,22 @@
+[package]
+name = "rednec-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Headless CLI and server launcher for Red_Nec"
+
+[[bin]]
+name = "rednec"
+path = "src/main.rs"
+
+[dependencies]
+rednec-core.workspace = true
+rednec-solver.workspace = true
+rednec-opt.workspace = true
+rednec-server.workspace = true
+clap.workspace = true
+serde_json.workspace = true
+num-complex.workspace = true
+tokio.workspace = true

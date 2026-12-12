@@ -1,0 +1,17 @@
+[package]
+name = "rednec-opt"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Multi-objective antenna optimization engine for Red_Nec"
+
+[dependencies]
+rednec-core.workspace = true
+rednec-solver.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+rayon.workspace = true
+thiserror.workspace = true
+num-complex.workspace = true

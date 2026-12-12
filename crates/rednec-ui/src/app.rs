@@ -1,0 +1,709 @@
+//! Embedded web application shell with dark logo theme, File/Edit/Run/View/Help ribbon,
+//! 3D wire editor, templates, 3D radiation pattern overlay, 2D polar plot, Smith chart,
+//! frequency sweeps, and optimizer dialogs.
+
+use crate::theme::theme_css_vars;
+
+/// Renders the embedded single-binary web UI HTML shell.
+pub fn render_app_shell_html() -> String {
+    let css_vars = theme_css_vars();
+    let ver = rednec_core::VERSION;
+    format!(
+        r#"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Red_Nec v{ver} — Electromagnetic Studio</title>
+<style>
+{css_vars}
+* {{ box-sizing: border-box; }}
+html, body {{ margin: 0; padding: 0; height: 100%; background: var(--bg-primary); color: var(--text-primary); font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; overflow: hidden; }}
+.app {{ display: grid; grid-template-rows: 34px 48px 1fr 28px; grid-template-columns: 310px 1fr 360px; height: 100vh; }}
+.menubar {{ grid-column: 1 / -1; background: #100d0d; border-bottom: 1px solid var(--border-umber); display: flex; align-items: center; padding: 0 10px; gap: 4px; user-select: none; position: relative; z-index: 40; }}
+.menu-item {{ position: relative; }}
+.menu-trigger {{ background: transparent; border: 1px solid transparent; color: var(--text-secondary); padding: 4px 10px; border-radius: 4px; font-size: 13px; font-weight: 500; cursor: pointer; }}
+.menu-trigger:hover, .menu-item.open .menu-trigger {{ background: var(--bg-elevated); border-color: var(--border-umber); color: var(--text-primary); }}
+.menu-dropdown {{ display: none; position: absolute; top: 100%; left: 0; min-width: 215px; background: var(--bg-surface); border: 1px solid var(--border-bronze); border-radius: 6px; padding: 4px 0; box-shadow: 0 10px 28px rgba(0,0,0,0.75); z-index: 50; }}
+.menu-item.open .menu-dropdown {{ display: block; }}
+.menu-action {{ width: 100%; text-align: left; background: transparent; border: none; color: var(--text-primary); padding: 7px 14px; font-size: 13px; font-weight: 400; display: flex; justify-content: space-between; align-items: center; border-radius: 0; cursor: pointer; }}
+.menu-action:hover {{ background: var(--accent-crimson-pressed); }}
+.menu-sep {{ height: 1px; background: var(--border-umber); margin: 4px 0; }}
+.menu-sub {{ position: relative; }}
+.menu-sub > .menu-dropdown {{ top: -4px; left: 100%; display: none; }}
+.menu-sub:hover > .menu-dropdown {{ display: block; }}
+.menu-hint {{ color: var(--text-muted); font-size: 11px; margin-left: 16px; }}
+header {{ grid-column: 1 / -1; background: var(--bg-surface); border-bottom: 1px solid var(--border-umber); display: flex; align-items: center; justify-content: space-between; padding: 0 14px; }}
+.brand {{ display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: 0.4px; }}
+.brand img {{ height: 30px; width: auto; border-radius: 4px; border: 1px solid var(--border-bronze); }}
+.badge {{ background: var(--accent-crimson-pressed); color: var(--text-primary); font-size: 11px; padding: 2px 8px; border-radius: 999px; }}
+.toolbar {{ display: flex; gap: 8px; align-items: center; }}
+button, select, input {{ background: var(--bg-elevated); color: var(--text-primary); border: 1px solid var(--border-bronze); padding: 6px 10px; border-radius: 6px; font-size: 13px; }}
+button {{ cursor: pointer; font-weight: 600; }}
+button:hover {{ border-color: var(--accent-crimson-hover); }}
+button.primary {{ background: var(--accent-crimson); border-color: var(--accent-crimson-hover); }}
+button.primary:hover {{ background: var(--accent-crimson-hover); }}
+aside {{ background: var(--bg-surface); border-right: 1px solid var(--border-umber); padding: 12px; overflow-y: auto; }}
+aside.right {{ border-right: none; border-left: 1px solid var(--border-umber); }}
+main {{ position: relative; background: #0a0909; overflow: hidden; }}
+.pane-hidden {{ display: none !important; }}
+#viewport {{ width: 100%; height: 100%; display: block; cursor: grab; }}
+#viewport:active {{ cursor: grabbing; }}
+.panel-title {{ font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); margin: 12px 0 6px; border-bottom: 1px solid var(--border-umber); padding-bottom: 4px; }}
+.metric {{ display: flex; justify-content: space-between; padding: 4px 0; font-size: 13px; color: var(--text-secondary); }}
+.metric strong {{ color: var(--text-primary); font-family: ui-monospace, SFMono-Regular, monospace; }}
+.row {{ display: flex; gap: 6px; margin-bottom: 6px; align-items: center; }}
+.row input, .row select {{ width: 100%; }}
+.wire-item {{ display:flex; justify-content:space-between; align-items:center; padding: 5px 8px; background: var(--bg-elevated); border: 1px solid var(--border-umber); border-radius: 5px; margin-bottom: 4px; font-size: 12px; }}
+.plot-box {{ background: var(--bg-primary); border: 1px solid var(--border-umber); border-radius: 6px; padding: 6px; margin-top: 6px; }}
+.plot-canvas {{ width: 100%; height: 170px; display: block; }}
+footer {{ grid-column: 1 / -1; background: var(--bg-surface); border-top: 1px solid var(--border-umber); display: flex; align-items: center; justify-content: space-between; padding: 0 12px; font-size: 12px; color: var(--text-muted); }}
+.hud {{ position: absolute; left: 12px; bottom: 12px; background: rgba(20,16,16,0.85); border: 1px solid var(--border-umber); padding: 6px 10px; border-radius: 6px; font-size: 12px; color: var(--text-secondary); pointer-events: none; }}
+.modal-backdrop {{ display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.72); z-index: 100; align-items: center; justify-content: center; }}
+.modal-backdrop.open {{ display: flex; }}
+.modal {{ background: var(--bg-surface); border: 1px solid var(--border-bronze); border-radius: 10px; width: 460px; max-width: 92vw; padding: 18px; box-shadow: 0 18px 48px rgba(0,0,0,0.85); }}
+.modal h2 {{ margin: 0 0 12px; font-size: 16px; color: var(--text-primary); border-bottom: 1px solid var(--border-umber); padding-bottom: 8px; }}
+.modal label {{ display: block; font-size: 12px; color: var(--text-secondary); margin: 8px 0 4px; }}
+.modal-actions {{ display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }}
+.modal p {{ font-size: 13px; line-height: 1.5; color: var(--text-secondary); margin: 8px 0; }}
+</style>
+</head>
+<body>
+<input id="file-open-input" type="file" accept=".json,.nec" style="display:none" onchange="handleFileOpen(event)"/>
+<div class="app" id="app-grid">
+  <nav class="menubar" id="menubar">
+    <div class="menu-item" data-menu="file">
+      <button class="menu-trigger" onclick="toggleMenu('file')">File</button>
+      <div class="menu-dropdown">
+        <button class="menu-action" onclick="fileSave()"><span>Save</span><span class="menu-hint">Ctrl+S</span></button>
+        <button class="menu-action" onclick="openModal('modal-save-as')"><span>Save As...</span><span class="menu-hint">Ctrl+Shift+S</span></button>
+        <div class="menu-sep"></div>
+        <button class="menu-action" onclick="triggerFileOpen()"><span>Open...</span><span class="menu-hint">Ctrl+O</span></button>
+        <div class="menu-sub">
+          <button class="menu-action"><span>Open Recent</span><span class="menu-hint">&#9656;</span></button>
+          <div class="menu-dropdown" id="menu-recents"></div>
+        </div>
+        <div class="menu-sub">
+          <button class="menu-action"><span>Open Template</span><span class="menu-hint">&#9656;</span></button>
+          <div class="menu-dropdown" id="menu-templates"></div>
+        </div>
+      </div>
+    </div>
+    <div class="menu-item" data-menu="edit">
+      <button class="menu-trigger" onclick="toggleMenu('edit')">Edit</button>
+      <div class="menu-dropdown">
+        <button class="menu-action" onclick="closeMenus(); undoEdit()"><span>Undo</span><span class="menu-hint">Ctrl+Z</span></button>
+        <button class="menu-action" onclick="closeMenus(); redoEdit()"><span>Redo</span><span class="menu-hint">Ctrl+Y</span></button>
+        <div class="menu-sep"></div>
+        <button class="menu-action" onclick="openPreferencesModal()"><span>Preferences...</span></button>
+      </div>
+    </div>
+    <div class="menu-item" data-menu="run">
+      <button class="menu-trigger" onclick="toggleMenu('run')">Run</button>
+      <div class="menu-dropdown">
+        <button class="menu-action" onclick="closeMenus(); runSolve()"><span>Solve</span><span class="menu-hint">F5</span></button>
+        <button class="menu-action" onclick="openSweepModal()"><span>Frequency Sweep...</span></button>
+        <button class="menu-action" onclick="openOptimizeModal()"><span>Optimize...</span></button>
+      </div>
+    </div>
+    <div class="menu-item" data-menu="view">
+      <button class="menu-trigger" onclick="toggleMenu('view')">View</button>
+      <div class="menu-dropdown">
+        <button class="menu-action" onclick="togglePane('params')"><span>Parameters Pane</span><span id="chk-pane-params">&#10003;</span></button>
+        <button class="menu-action" onclick="togglePane('viewport')"><span>Viewport Pane</span><span id="chk-pane-viewport">&#10003;</span></button>
+        <button class="menu-action" onclick="togglePane('patterns')"><span>Patterns Pane</span><span id="chk-pane-patterns">&#10003;</span></button>
+        <div class="menu-sep"></div>
+        <button class="menu-action" onclick="closeMenus(); resetCamera()"><span>Reset Camera</span></button>
+        <button class="menu-action" onclick="closeMenus(); resetLayout()"><span>Reset Layout</span></button>
+      </div>
+    </div>
+    <div class="menu-item" data-menu="help">
+      <button class="menu-trigger" onclick="toggleMenu('help')">Help</button>
+      <div class="menu-dropdown">
+        <button class="menu-action" onclick="openModal('modal-manual')"><span>User Manual (mdBook)</span></button>
+        <div class="menu-sep"></div>
+        <button class="menu-action" onclick="openModal('modal-legal')"><span>Legal &amp; License...</span></button>
+      </div>
+    </div>
+  </nav>
+  <header>
+    <div class="brand">
+      <img src="/api/v1/logo.png" alt="Red_Nec"/>
+      <span>Red_Nec</span>
+      <span class="badge">v{ver}</span>
+      <span id="project-name-badge" style="font-size:12px;color:var(--text-secondary);font-weight:400;">Half-Wave Dipole</span>
+    </div>
+    <div class="toolbar">
+      <button onclick="undoEdit()">Undo</button>
+      <button onclick="redoEdit()">Redo</button>
+      <button onclick="resetCamera()">Reset View</button>
+      <select id="precision-select" title="Numerical Precision"><option value="strict_f64">Strict f64</option><option value="mixed">Mixed (f32+f64)</option><option value="fast_f32">Fast f32</option></select>
+      <button onclick="openSweepModal()">Sweep</button>
+      <button onclick="openOptimizeModal()">Optimize</button>
+      <button class="primary" onclick="runSolve()">Solve</button>
+    </div>
+  </header>
+  <aside id="pane-params">
+    <div class="panel-title">Project &amp; Frequency (MHz)</div>
+    <div class="row"><input id="freq-input" type="number" step="0.1" value="300.0" title="Start MHz"/><input id="step-input" type="number" step="0.1" value="5.0" title="Step MHz"/><input id="count-input" type="number" value="5" title="Count"/></div>
+    <div class="panel-title">3D Overlay</div>
+    <div class="row"><label style="font-size:12px"><input id="toggle-pattern" type="checkbox" checked onchange="draw()"/> 3D Pattern</label><label style="font-size:12px"><input id="toggle-currents" type="checkbox" checked onchange="draw()"/> Currents</label><label style="font-size:12px"><input id="toggle-nf" type="checkbox" onchange="toggleNearField()"/> Near-Field</label></div>
+    <div class="row"><label style="font-size:12px;width:100%">Phase <input id="phase-slider" type="range" min="0" max="360" value="0" oninput="draw()"/></label></div>
+    <div class="panel-title">Parametric Variables</div>
+    <div id="param-list"></div>
+    <div class="panel-title">Add Wire (GW)</div>
+    <div class="row"><input id="w-x1" value="0" placeholder="x1"/><input id="w-y1" value="0" placeholder="y1"/><input id="w-z1" value="-0.25" placeholder="z1"/></div>
+    <div class="row"><input id="w-x2" value="0" placeholder="x2"/><input id="w-y2" value="0" placeholder="y2"/><input id="w-z2" value="0.25" placeholder="z2"/></div>
+    <div class="row"><input id="w-segs" type="number" value="11" title="Segments"/><button onclick="addWire()">+ Wire</button></div>
+    <div class="panel-title">Scene Inspector</div>
+    <div id="wire-list"></div>
+  </aside>
+  <main id="pane-viewport">
+    <canvas id="viewport"></canvas>
+    <div class="hud">Drag: Orbit &middot; Wheel: Zoom &middot; Renderer: 3D Viewport (WebGPU/WebGL2)</div>
+  </main>
+  <aside class="right" id="pane-patterns">
+    <div class="panel-title">Feedpoint Results</div>
+    <div class="metric"><span>Impedance Z</span><strong id="res-z">--</strong></div>
+    <div class="metric"><span>SWR (<span id="z0-label">50</span> &Omega;)</span><strong id="res-swr">--</strong></div>
+    <div class="metric"><span>Peak Gain</span><strong id="res-gain">--</strong></div>
+    <div class="metric"><span>Backend / Prec</span><strong id="res-backend">--</strong></div>
+    <div class="metric"><span>Residual</span><strong id="res-res">--</strong></div>
+    <div class="panel-title">2D Polar Cut (Elevation)</div>
+    <div class="plot-box"><canvas id="polar-canvas" class="plot-canvas"></canvas></div>
+    <div class="panel-title">Smith Chart &amp; SWR Sweep</div>
+    <div class="plot-box"><canvas id="smith-canvas" class="plot-canvas"></canvas></div>
+    <div class="panel-title">Geometry Linter</div>
+    <div id="lint-box" style="font-size:12px;color:var(--text-secondary)">Click Solve to validate</div>
+  </aside>
+  <footer>
+    <span id="status-text">Ready</span>
+    <span>Red_Nec v{ver} &middot; MIT OR Apache-2.0</span>
+  </footer>
+</div>
+
+<!-- Save As Modal -->
+<div class="modal-backdrop" id="modal-save-as">
+  <div class="modal">
+    <h2>Save Project As</h2>
+    <label>Project Name / Filename</label>
+    <input id="save-as-name" style="width:100%" value="antenna"/>
+    <label>Format</label>
+    <select id="save-as-format" style="width:100%">
+      <option value="json">Red_Nec Project (.rednec.json)</option>
+      <option value="nec">Legacy NEC Card Deck (.nec)</option>
+    </select>
+    <div class="modal-actions">
+      <button onclick="closeModals()">Cancel</button>
+      <button class="primary" onclick="confirmSaveAs()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Preferences Modal -->
+<div class="modal-backdrop" id="modal-preferences">
+  <div class="modal">
+    <h2>Preferences</h2>
+    <label>Default Reference Impedance Z0 (&Omega;)</label>
+    <input id="pref-z0" type="number" step="1" value="50" style="width:100%"/>
+    <label>Default Numerical Precision</label>
+    <select id="pref-precision" style="width:100%">
+      <option value="strict_f64">Strict f64</option>
+      <option value="mixed">Mixed (f32 GPU + f64 refinement)</option>
+      <option value="fast_f32">Fast f32</option>
+    </select>
+    <label>Axis Guide Opacity (0.05 - 0.80)</label>
+    <input id="pref-axis-alpha" type="number" step="0.05" min="0.05" max="0.8" value="0.28" style="width:100%"/>
+    <div class="row" style="margin-top:10px;">
+      <label style="display:flex;align-items:center;gap:6px;margin:0;"><input id="pref-show-grid" type="checkbox" checked/> Show Ground Grid</label>
+      <label style="display:flex;align-items:center;gap:6px;margin:0;"><input id="pref-show-axes" type="checkbox" checked/> Show RGB Axis Guides</label>
+    </div>
+    <div class="modal-actions">
+      <button onclick="closeModals()">Cancel</button>
+      <button class="primary" onclick="savePreferences()">Apply</button>
+    </div>
+  </div>
+</div>
+
+<!-- Frequency Sweep Modal -->
+<div class="modal-backdrop" id="modal-sweep">
+  <div class="modal">
+    <h2>Frequency Sweep</h2>
+    <label>Start Frequency (MHz)</label>
+    <input id="sw-start" type="number" step="0.1" style="width:100%"/>
+    <label>Step (MHz or Multiplier)</label>
+    <input id="sw-step" type="number" step="0.1" style="width:100%"/>
+    <label>Point Count</label>
+    <input id="sw-count" type="number" min="1" max="500" style="width:100%"/>
+    <label>Reference Impedance Z0 (&Omega;)</label>
+    <input id="sw-z0" type="number" step="1" value="50" style="width:100%"/>
+    <div class="modal-actions">
+      <button onclick="closeModals()">Cancel</button>
+      <button class="primary" onclick="confirmRunSweep()">Run Sweep</button>
+    </div>
+  </div>
+</div>
+
+<!-- Optimize Modal -->
+<div class="modal-backdrop" id="modal-optimize">
+  <div class="modal">
+    <h2>Antenna Optimizer</h2>
+    <label>Algorithm</label>
+    <select id="opt-alg" style="width:100%">
+      <option value="nelder_mead">Nelder-Mead Simplex (Local)</option>
+      <option value="differential_evolution">Differential Evolution (Global)</option>
+      <option value="pso">Particle Swarm Optimization (PSO)</option>
+    </select>
+    <label>Parameter Name</label>
+    <select id="opt-param" style="width:100%"></select>
+    <div class="row">
+      <div style="flex:1"><label>Min</label><input id="opt-min" type="number" step="0.001"/></div>
+      <div style="flex:1"><label>Initial</label><input id="opt-init" type="number" step="0.001"/></div>
+      <div style="flex:1"><label>Max</label><input id="opt-max" type="number" step="0.001"/></div>
+    </div>
+    <div class="row">
+      <div style="flex:1"><label>Max Iterations</label><input id="opt-iters" type="number" value="15" min="1" max="500"/></div>
+      <div style="flex:1"><label>Population</label><input id="opt-pop" type="number" value="8" min="4" max="128"/></div>
+    </div>
+    <div class="modal-actions">
+      <button onclick="closeModals()">Cancel</button>
+      <button class="primary" onclick="confirmRunOptimize()">Run Optimizer</button>
+    </div>
+  </div>
+</div>
+
+<!-- Help Manual Placeholder Modal -->
+<div class="modal-backdrop" id="modal-manual">
+  <div class="modal">
+    <h2>Red_Nec User Manual (Placeholder)</h2>
+    <p>The full <strong>mdBook</strong> compiled help manual documenting the Red_Nec solver physics, GUI workflows, REST/WebSocket API, and antenna examples will be hosted here in a future release.</p>
+    <p>Available now: <a href="/docs/manual" target="_blank" style="color:var(--accent-crimson-hover)">Manual Placeholder Page</a> &middot; <a href="/api/v1/openapi.json" target="_blank" style="color:var(--accent-crimson-hover)">OpenAPI 3.1 Schema</a></p>
+    <div class="modal-actions">
+      <button class="primary" onclick="closeModals()">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- Legal Statement Modal -->
+<div class="modal-backdrop" id="modal-legal">
+  <div class="modal">
+    <h2>Legal &amp; License Notice</h2>
+    <p><strong>Red_Nec v{ver}</strong><br/>Copyright &copy; 2026 Jakob Kunzler.</p>
+    <p>Licensed under your choice of the <strong>MIT License</strong> or the <strong>Apache License, Version 2.0</strong> (<code>MIT OR Apache-2.0</code>).</p>
+    <p>THE SOFTWARE IS PROVIDED &ldquo;AS IS&rdquo;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED. Electromagnetic simulation outputs, near-field exposure estimates, and antenna impedance predictions are provided for engineering analysis and must be independently verified before physical deployment or regulatory RF compliance sign-off.</p>
+    <div class="modal-actions">
+      <button class="primary" onclick="closeModals()">Close</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('viewport');
+const ctx = canvas.getContext('2d');
+let yaw = 0.78, pitch = 0.45, dist = 2.4, dragging = false, lx = 0, ly = 0;
+let undoStack = [], redoStack = [], lastFarField = null, lastSweep = null, lastSolve = null, lastNearField = null;
+let currentProjectId = null;
+let paneVisibility = {{ params: true, viewport: true, patterns: true }};
+let prefs = Object.assign({{ z0: 50, precision: 'strict_f64', axisAlpha: 0.28, showGrid: true, showAxes: true }}, JSON.parse(localStorage.getItem('rednec_prefs') || '{{}}'));
+let currentProject = {{
+  schema_version: 1, name: 'Half-Wave Dipole',
+  frequency: {{ start_mhz: 300.0, step_mhz: 5.0, count: 5, multiplicative: false }},
+  parameters: {{ half_len: '0.2375 * lambda' }},
+  geometry: [{{ type: 'wire', tag: 1, segments: 21, start: {{x:0,y:0,z:'-half_len'}}, end: {{x:0,y:0,z:'half_len'}}, radius: 0.001 }}],
+  excitations: [{{ type: 'voltage_source', tag: 1, segment: 11, voltage: {{ re: 1.0, im: 0.0 }} }}],
+  loads: [], sheaths: [], patches: [], meshes: [], transmission_lines: [], networks: [], ground: {{ type: 'free_space' }}, extended_kernel: false
+}};
+
+function closeMenus(){{ document.querySelectorAll('.menu-item.open').forEach(el => el.classList.remove('open')); }}
+function toggleMenu(name){{
+  const item = document.querySelector(`.menu-item[data-menu="${{name}}"]`);
+  const wasOpen = item && item.classList.contains('open');
+  closeMenus();
+  if(item && !wasOpen) item.classList.add('open');
+}}
+document.addEventListener('click', e => {{ if(!e.target.closest('#menubar')) closeMenus(); }});
+function openModal(id){{ closeMenus(); closeModals(); const el = document.getElementById(id); if(el) el.classList.add('open'); }}
+function closeModals(){{ document.querySelectorAll('.modal-backdrop.open').forEach(el => el.classList.remove('open')); }}
+document.querySelectorAll('.modal-backdrop').forEach(el => el.addEventListener('click', e => {{ if(e.target === el) closeModals(); }}));
+
+function applyPaneLayout(){{
+  const p1 = paneVisibility.params, p2 = paneVisibility.viewport, p3 = paneVisibility.patterns;
+  document.getElementById('pane-params').classList.toggle('pane-hidden', !p1);
+  document.getElementById('pane-viewport').classList.toggle('pane-hidden', !p2);
+  document.getElementById('pane-patterns').classList.toggle('pane-hidden', !p3);
+  document.getElementById('chk-pane-params').innerHTML = p1 ? '&#10003;' : '';
+  document.getElementById('chk-pane-viewport').innerHTML = p2 ? '&#10003;' : '';
+  document.getElementById('chk-pane-patterns').innerHTML = p3 ? '&#10003;' : '';
+  const cols = [];
+  if(p1) cols.push('310px');
+  if(p2) cols.push('1fr');
+  if(p3) cols.push(p2 ? '360px' : '1fr');
+  document.getElementById('app-grid').style.gridTemplateColumns = cols.length ? cols.join(' ') : '1fr';
+  resize();
+}}
+function togglePane(key){{ paneVisibility[key] = !paneVisibility[key]; applyPaneLayout(); }}
+function resetLayout(){{ paneVisibility = {{ params: true, viewport: true, patterns: true }}; applyPaneLayout(); }}
+
+function getRecents(){{ try {{ return JSON.parse(localStorage.getItem('rednec_recents') || '[]'); }} catch {{ return []; }} }}
+function addRecent(proj){{
+  const recents = getRecents().filter(r => r.name !== proj.name);
+  recents.unshift({{ name: proj.name || 'Untitled', savedAt: new Date().toISOString(), project: proj }});
+  localStorage.setItem('rednec_recents', JSON.stringify(recents.slice(0, 8)));
+  renderRecentsMenu();
+}}
+function renderRecentsMenu(){{
+  const box = document.getElementById('menu-recents'); box.innerHTML = '';
+  const recents = getRecents();
+  if(!recents.length){{ box.innerHTML = '<div style="padding:7px 14px;font-size:12px;color:var(--text-muted)">No recent files</div>'; return; }}
+  recents.forEach((r, idx) => {{
+    const btn = document.createElement('button'); btn.className = 'menu-action';
+    btn.textContent = r.name;
+    btn.onclick = () => {{ closeMenus(); pushUndo(); currentProject = r.project; renderInspector(); draw(); document.getElementById('status-text').textContent = `Opened recent: ${{r.name}}`; }};
+    box.appendChild(btn);
+  }});
+  const sep = document.createElement('div'); sep.className = 'menu-sep'; box.appendChild(sep);
+  const clr = document.createElement('button'); clr.className = 'menu-action'; clr.textContent = 'Clear Recents';
+  clr.onclick = () => {{ localStorage.removeItem('rednec_recents'); renderRecentsMenu(); closeMenus(); }};
+  box.appendChild(clr);
+}}
+
+async function fileSave(){{
+  closeMenus(); syncFreq();
+  const method = currentProjectId ? 'PUT' : 'POST';
+  const url = currentProjectId ? `/api/v1/projects/${{currentProjectId}}` : '/api/v1/projects';
+  const resp = await fetch(url, {{ method, headers:{{'Content-Type':'application/json'}}, body: JSON.stringify(currentProject) }});
+  if(resp.ok){{
+    const data = await resp.json();
+    if(data.id) currentProjectId = data.id;
+    addRecent(currentProject);
+    document.getElementById('status-text').textContent = `Saved '${{currentProject.name}}'`;
+  }}
+}}
+function downloadBlob(filename, content, mime){{
+  const blob = new Blob([content], {{ type: mime }});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}}
+async function confirmSaveAs(){{
+  syncFreq();
+  const rawName = (document.getElementById('save-as-name').value || 'antenna').trim();
+  const fmt = document.getElementById('save-as-format').value;
+  currentProject.name = rawName;
+  if(fmt === 'nec'){{
+    const resp = await fetch('/api/v1/export/nec', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify(currentProject) }});
+    const necText = await resp.text();
+    downloadBlob(rawName.endsWith('.nec') ? rawName : `${{rawName}}.nec`, necText, 'text/plain');
+  }} else {{
+    downloadBlob(rawName.endsWith('.json') ? rawName : `${{rawName}}.rednec.json`, JSON.stringify(currentProject, null, 2), 'application/json');
+  }}
+  addRecent(currentProject); renderInspector(); closeModals();
+  document.getElementById('status-text').textContent = `Exported '${{rawName}}'`;
+}}
+function triggerFileOpen(){{ closeMenus(); document.getElementById('file-open-input').click(); }}
+async function handleFileOpen(ev){{
+  const file = ev.target.files && ev.target.files[0]; if(!file) return;
+  const text = await file.text();
+  try {{
+    let proj;
+    if(file.name.toLowerCase().endsWith('.nec')){{
+      const resp = await fetch('/api/v1/import/nec', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify({{ nec: text }}) }});
+      if(!resp.ok) throw new Error(await resp.text());
+      proj = await resp.json();
+    }} else {{
+      proj = JSON.parse(text);
+    }}
+    pushUndo(); currentProject = proj; currentProjectId = null;
+    addRecent(currentProject); renderInspector(); draw();
+    document.getElementById('status-text').textContent = `Opened ${{file.name}}`;
+  }} catch(err) {{
+    document.getElementById('status-text').textContent = `Open failed: ${{err.message}}`;
+  }}
+  ev.target.value = '';
+}}
+
+function openPreferencesModal(){{
+  document.getElementById('pref-z0').value = prefs.z0;
+  document.getElementById('pref-precision').value = prefs.precision;
+  document.getElementById('pref-axis-alpha').value = prefs.axisAlpha;
+  document.getElementById('pref-show-grid').checked = prefs.showGrid;
+  document.getElementById('pref-show-axes').checked = prefs.showAxes;
+  openModal('modal-preferences');
+}}
+function savePreferences(){{
+  prefs.z0 = Math.max(1, Number(document.getElementById('pref-z0').value) || 50);
+  prefs.precision = document.getElementById('pref-precision').value || 'strict_f64';
+  prefs.axisAlpha = Math.max(0.05, Math.min(0.8, Number(document.getElementById('pref-axis-alpha').value) || 0.28));
+  prefs.showGrid = document.getElementById('pref-show-grid').checked;
+  prefs.showAxes = document.getElementById('pref-show-axes').checked;
+  localStorage.setItem('rednec_prefs', JSON.stringify(prefs));
+  document.getElementById('precision-select').value = prefs.precision;
+  document.getElementById('z0-label').textContent = String(prefs.z0);
+  closeModals(); draw();
+  document.getElementById('status-text').textContent = 'Preferences updated';
+}}
+
+function openSweepModal(){{
+  syncFreq();
+  document.getElementById('sw-start').value = currentProject.frequency.start_mhz;
+  document.getElementById('sw-step').value = currentProject.frequency.step_mhz;
+  document.getElementById('sw-count').value = currentProject.frequency.count;
+  document.getElementById('sw-z0').value = prefs.z0;
+  openModal('modal-sweep');
+}}
+async function confirmRunSweep(){{
+  currentProject.frequency.start_mhz = Number(document.getElementById('sw-start').value) || 300.0;
+  currentProject.frequency.step_mhz = Number(document.getElementById('sw-step').value) || 5.0;
+  currentProject.frequency.count = Math.max(1, Number(document.getElementById('sw-count').value) || 5);
+  const z0 = Math.max(1, Number(document.getElementById('sw-z0').value) || prefs.z0);
+  renderInspector(); closeModals();
+  await runSweep(z0);
+}}
+
+function openOptimizeModal(){{
+  const sel = document.getElementById('opt-param'); sel.innerHTML = '';
+  const entries = Object.entries(currentProject.parameters || {{}});
+  entries.forEach(([k, v]) => {{ const o = document.createElement('option'); o.value = k; o.textContent = `${{k}} (${{v}})`; sel.appendChild(o); }});
+  const firstVal = entries.length ? (Number(entries[0][1]) || 0.2375) : 0.2375;
+  document.getElementById('opt-init').value = firstVal;
+  document.getElementById('opt-min').value = (firstVal * 0.7).toFixed(4);
+  document.getElementById('opt-max').value = (firstVal * 1.3).toFixed(4);
+  openModal('modal-optimize');
+}}
+async function confirmRunOptimize(){{
+  const k = document.getElementById('opt-param').value;
+  if(!k){{ closeModals(); document.getElementById('status-text').textContent = 'Add a parametric variable to optimize'; return; }}
+  const alg = document.getElementById('opt-alg').value;
+  const minV = Number(document.getElementById('opt-min').value);
+  const initV = Number(document.getElementById('opt-init').value);
+  const maxV = Number(document.getElementById('opt-max').value);
+  const iters = Math.max(1, Number(document.getElementById('opt-iters').value) || 15);
+  const pop = Math.max(4, Number(document.getElementById('opt-pop').value) || 8);
+  closeModals();
+  await runOptimize({{ algorithm: alg, bounds: [{{ name: k, min: minV, max: maxV, initial: initV }}], frequencies_mhz: [currentProject.frequency.start_mhz], max_iterations: iters, population_size: pop, seed: 42, precision: 'fast_f32' }});
+}}
+
+function pushUndo(){{ undoStack.push(JSON.stringify(currentProject)); redoStack = []; }}
+function undoEdit(){{ if(!undoStack.length) return; redoStack.push(JSON.stringify(currentProject)); currentProject = JSON.parse(undoStack.pop()); renderInspector(); draw(); }}
+function redoEdit(){{ if(!redoStack.length) return; undoStack.push(JSON.stringify(currentProject)); currentProject = JSON.parse(redoStack.pop()); renderInspector(); draw(); }}
+function resize(){{ if(!paneVisibility.viewport) return; canvas.width = canvas.clientWidth; canvas.height = canvas.clientHeight; draw(); drawPolar(); drawSmith(); }}
+window.addEventListener('resize', resize);
+canvas.addEventListener('mousedown', e => {{ dragging = true; lx = e.clientX; ly = e.clientY; }});
+window.addEventListener('mouseup', () => dragging = false);
+window.addEventListener('mousemove', e => {{
+  if(!dragging) return;
+  yaw += (e.clientX - lx) * 0.008;
+  pitch = Math.max(-1.5, Math.min(1.5, pitch + (e.clientY - ly) * 0.008));
+  lx = e.clientX; ly = e.clientY; draw();
+}});
+canvas.addEventListener('wheel', e => {{ e.preventDefault(); dist = Math.max(0.3, Math.min(20, dist * (1 + e.deltaY * 0.001))); draw(); }});
+function resetCamera(){{ yaw = 0.78; pitch = 0.45; dist = 2.4; draw(); }}
+function numOr(v, fallback){{ const n = Number(v); return Number.isFinite(n) ? n : fallback; }}
+function project3d(p){{
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const x1 = p[0]*cy - p[1]*sy, y1 = p[0]*sy + p[1]*cy;
+  const y2 = y1*cp - p[2]*sp, z2 = y1*sp + p[2]*cp;
+  const depth = dist - y2;
+  const scale = Math.min(canvas.width, canvas.height) * 0.75 / Math.max(0.2, depth);
+  return [canvas.width/2 + x1*scale, canvas.height/2 - z2*scale];
+}}
+function line3d(a, b, color, width=1){{
+  const pa = project3d(a), pb = project3d(b);
+  ctx.strokeStyle = color; ctx.lineWidth = width;
+  ctx.beginPath(); ctx.moveTo(pa[0], pa[1]); ctx.lineTo(pb[0], pb[1]); ctx.stroke();
+}}
+function drawAxisGuides(){{
+  if(!prefs.showAxes) return;
+  const len = 0.22, lbl = 0.27;
+  const a = prefs.axisAlpha || 0.28, la = Math.min(0.85, a + 0.27);
+  const axes = [
+    ['X', [len,0,0], [lbl,0,0], `rgba(239,68,68,${{a}})`, `rgba(239,68,68,${{la}})`],
+    ['Y', [0,len,0], [0,lbl,0], `rgba(34,197,94,${{a}})`, `rgba(34,197,94,${{la}})`],
+    ['Z', [0,0,len], [0,0,lbl], `rgba(59,130,246,${{a}})`, `rgba(59,130,246,${{la}})`]
+  ];
+  ctx.font = '600 11px ui-monospace, SFMono-Regular, monospace';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for(const [name, tip, lpos, lineCol, textCol] of axes){{
+    line3d([0,0,0], tip, lineCol, 1.25);
+    const lp = project3d(lpos);
+    ctx.fillStyle = textCol; ctx.fillText(name, lp[0], lp[1]);
+  }}
+}}
+function draw(){{
+  if(!paneVisibility.viewport) return;
+  ctx.fillStyle = '#0a0909'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  if(prefs.showGrid){{ for(let i=-4;i<=4;i++){{ line3d([-1,i*0.25,0],[1,i*0.25,0],'rgba(59,39,30,0.55)',1); line3d([i*0.25,-1,0],[i*0.25,1,0],'rgba(59,39,30,0.55)',1); }} }}
+  drawAxisGuides();
+  if(lastFarField && document.getElementById('toggle-pattern').checked){{
+    const maxG = lastFarField.peak_gain_dbi || 0, minG = maxG - 30;
+    for(const pt of lastFarField.points){{
+      const norm = Math.max(0, Math.min(1, (pt.gain_total_dbi - minG) / 30));
+      const r = norm * 0.8;
+      const t = pt.theta_deg * Math.PI / 180, p = pt.phi_deg * Math.PI / 180;
+      const s = project3d([r*Math.sin(t)*Math.cos(p), r*Math.sin(t)*Math.sin(p), r*Math.cos(t)]);
+      ctx.fillStyle = norm > 0.7 ? 'rgba(242,226,196,0.55)' : 'rgba(200,20,20,0.35)';
+      ctx.fillRect(s[0]-1, s[1]-1, 2, 2);
+    }}
+  }}
+  if(lastNearField && document.getElementById('toggle-nf').checked){{
+    const maxE = Math.max(1e-6, ...lastNearField.map(p => p.e_mag_v_per_m));
+    for(const p of lastNearField){{
+      const norm = Math.min(1, p.e_mag_v_per_m / maxE);
+      const s = project3d(p.position);
+      ctx.fillStyle = p.power_density_w_per_m2 > 10.0 ? 'rgba(242,226,196,0.9)' : `rgba(220,38,38,${{(0.15 + 0.7 * norm).toFixed(2)}})`;
+      ctx.fillRect(s[0]-3, s[1]-3, 6, 6);
+    }}
+  }}
+  for(const g of currentProject.geometry){{
+    if(g.type === 'wire'){{ line3d([numOr(g.start.x,0), numOr(g.start.y,0), numOr(g.start.z,-0.25)], [numOr(g.end.x,0), numOr(g.end.y,0), numOr(g.end.z,0.25)], '#f0d0a0', 3); }}
+  }}
+  if(lastSolve && document.getElementById('toggle-currents').checked && lastSolve.currents.length){{
+    const ph = (Number(document.getElementById('phase-slider').value) || 0) * Math.PI / 180;
+    const maxI = Math.max(1e-9, ...lastSolve.currents.map(c => Math.hypot(c.re, c.im)));
+    const n = lastSolve.currents.length;
+    for(let i=0;i<n;i++){{
+      const z = -0.25 + 0.5 * (i + 0.5) / n;
+      const c = lastSolve.currents[i];
+      const inst = (c.re * Math.cos(ph) - c.im * Math.sin(ph)) / maxI;
+      line3d([0, 0, z], [inst * 0.25, 0, z], inst >= 0 ? '#f2e2c4' : '#dc2626', 2);
+    }}
+  }}
+  const fp = project3d([0,0,0]); ctx.fillStyle = '#e01e1e'; ctx.beginPath(); ctx.arc(fp[0], fp[1], 5, 0, Math.PI*2); ctx.fill();
+}}
+function drawPolar(){{
+  if(!paneVisibility.patterns) return;
+  const c = document.getElementById('polar-canvas'); c.width = c.clientWidth; c.height = c.clientHeight;
+  const g = c.getContext('2d'); g.fillStyle = '#0b0a0a'; g.fillRect(0,0,c.width,c.height);
+  const cx = c.width/2, cy = c.height/2, R = Math.min(cx,cy)*0.84;
+  g.strokeStyle = '#3b271e';
+  for(let k=1;k<=3;k++){{ g.beginPath(); g.arc(cx,cy,R*k/3,0,Math.PI*2); g.stroke(); }}
+  if(!lastFarField) return;
+  const cut = lastFarField.points.filter(p => Math.abs(p.phi_deg) < 1e-3);
+  const maxG = lastFarField.peak_gain_dbi || 0, minG = maxG - 30;
+  g.strokeStyle = '#dc2626'; g.lineWidth = 2; g.beginPath();
+  cut.forEach((pt, idx) => {{
+    const r = R * Math.max(0, Math.min(1, (pt.gain_total_dbi - minG) / 30));
+    const a = pt.theta_deg * Math.PI / 180;
+    const x = cx + r * Math.sin(a), y = cy - r * Math.cos(a);
+    if(idx===0) g.moveTo(x,y); else g.lineTo(x,y);
+  }}); g.stroke();
+}}
+function drawSmith(){{
+  if(!paneVisibility.patterns) return;
+  const c = document.getElementById('smith-canvas'); c.width = c.clientWidth; c.height = c.clientHeight;
+  const g = c.getContext('2d'); g.fillStyle = '#0b0a0a'; g.fillRect(0,0,c.width,c.height);
+  const cx = c.width/2, cy = c.height/2, R = Math.min(cx,cy)*0.84;
+  g.strokeStyle = '#583828'; g.beginPath(); g.arc(cx,cy,R,0,Math.PI*2); g.stroke();
+  g.strokeStyle = '#3b271e'; g.beginPath(); g.moveTo(cx-R,cy); g.lineTo(cx+R,cy); g.stroke();
+  g.setLineDash([4,3]); g.strokeStyle = '#c81414'; g.beginPath(); g.arc(cx,cy,R/3,0,Math.PI*2); g.stroke(); g.setLineDash([]);
+  if(!lastSweep || !lastSweep.points.length) return;
+  g.strokeStyle = '#f2e2c4'; g.lineWidth = 2; g.beginPath();
+  lastSweep.points.forEach((pt, idx) => {{
+    const x = cx + R * pt.gamma.re, y = cy - R * pt.gamma.im;
+    if(idx===0) g.moveTo(x,y); else g.lineTo(x,y);
+  }}); g.stroke();
+}}
+function renderInspector(){{
+  document.getElementById('project-name-badge').textContent = currentProject.name || 'Untitled';
+  document.getElementById('freq-input').value = currentProject.frequency.start_mhz;
+  document.getElementById('step-input').value = currentProject.frequency.step_mhz;
+  document.getElementById('count-input').value = currentProject.frequency.count;
+  const pl = document.getElementById('param-list'); pl.innerHTML = '';
+  for(const [k,v] of Object.entries(currentProject.parameters || {{}})){{ const div = document.createElement('div'); div.className = 'row'; div.innerHTML = `<span style="min-width:85px;font-size:12px;color:var(--text-secondary)">${{k}}</span><input value="${{v}}" onchange="setParam('${{k}}', this.value)"/>`; pl.appendChild(div); }}
+  const wl = document.getElementById('wire-list'); wl.innerHTML = '';
+  currentProject.geometry.forEach((g, idx) => {{ const div = document.createElement('div'); div.className = 'wire-item'; div.innerHTML = `<span>#${{idx+1}} ${{g.type}} (tag ${{g.tag ?? '-'}})</span><button onclick="removeGeom(${{idx}})">x</button>`; wl.appendChild(div); }});
+}}
+function setParam(k, v){{ pushUndo(); const n = Number(v); currentProject.parameters[k] = Number.isFinite(n) ? n : v; }}
+function removeGeom(idx){{ pushUndo(); currentProject.geometry.splice(idx, 1); renderInspector(); draw(); }}
+function addWire(){{
+  pushUndo(); const tag = currentProject.geometry.length + 1;
+  const parseV = s => {{ const n = Number(s); return Number.isFinite(n) ? n : s; }};
+  currentProject.geometry.push({{ type: 'wire', tag, segments: Number(document.getElementById('w-segs').value) || 11, start: {{ x: parseV(document.getElementById('w-x1').value), y: parseV(document.getElementById('w-y1').value), z: parseV(document.getElementById('w-z1').value) }}, end: {{ x: parseV(document.getElementById('w-x2').value), y: parseV(document.getElementById('w-y2').value), z: parseV(document.getElementById('w-z2').value) }}, radius: 0.001 }});
+  renderInspector(); draw();
+}}
+async function loadTemplates(){{
+  const list = await (await fetch('/api/v1/templates')).json();
+  const menu = document.getElementById('menu-templates'); menu.innerHTML = '';
+  list.forEach(t => {{
+    const btn = document.createElement('button'); btn.className = 'menu-action';
+    btn.textContent = t.name;
+    btn.onclick = () => loadTemplateById(t.id);
+    menu.appendChild(btn);
+  }});
+}}
+async function loadTemplateById(id){{
+  closeMenus();
+  const freq = Number(document.getElementById('freq-input').value) || 146.0;
+  pushUndo();
+  currentProject = await (await fetch('/api/v1/templates/build', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify({{ template: id, freq_mhz: freq }}) }})).json();
+  currentProjectId = null;
+  addRecent(currentProject); renderInspector(); draw();
+  document.getElementById('status-text').textContent = `Loaded template: ${{currentProject.name}}`;
+}}
+function syncFreq(){{
+  currentProject.frequency.start_mhz = Number(document.getElementById('freq-input').value) || 300.0;
+  currentProject.frequency.step_mhz = Number(document.getElementById('step-input').value) || 5.0;
+  currentProject.frequency.count = Math.max(1, Number(document.getElementById('count-input').value) || 1);
+}}
+async function pollJob(job_id){{
+  for(let k=0;k<100;k++){{
+    const jr = await (await fetch('/api/v1/jobs/' + job_id)).json();
+    if(jr.status === 'completed' || jr.status === 'failed') return jr;
+    await new Promise(r => setTimeout(r, 30));
+  }}
+  return null;
+}}
+async function runSolve(){{
+  syncFreq(); document.getElementById('status-text').textContent = 'Solving...';
+  const lint = await (await fetch('/api/v1/lint', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify(currentProject) }})).json();
+  document.getElementById('lint-box').textContent = `${{lint.segment_count}} segs, ${{lint.diagnostics.length}} diagnostic(s)`;
+  const prec = document.getElementById('precision-select').value || prefs.precision;
+  const {{ job_id }} = await (await fetch('/api/v1/jobs/solve', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify({{ project: currentProject, freq_mhz: currentProject.frequency.start_mhz, include_far_field: true, precision: prec }}) }})).json();
+  const jr = await pollJob(job_id);
+  if(jr && jr.status === 'completed'){{ const r = jr.output.result; lastSolve = r; const z = r.feedpoints[0].impedance; lastFarField = jr.output.far_field;
+    const z0 = prefs.z0 || 50;
+    document.getElementById('res-z').textContent = `${{z.re.toFixed(2)}} ${{z.im>=0?'+':'-'}} j${{Math.abs(z.im).toFixed(2)}} Ω`;
+    const gr = ((z.re-z0)*(z.re+z0)+z.im*z.im)/((z.re+z0)**2+z.im**2), gi = (2*z0*z.im)/((z.re+z0)**2+z.im**2);
+    const g = Math.min(0.9999, Math.hypot(gr, gi));
+    document.getElementById('res-swr').textContent = ((1+g)/(1-g)).toFixed(2);
+    document.getElementById('res-gain').textContent = lastFarField ? `${{lastFarField.peak_gain_dbi.toFixed(2)}} dBi` : '--';
+    document.getElementById('res-backend').textContent = `${{r.backend}} / ${{r.precision}}`;
+    document.getElementById('res-res').textContent = r.linear_residual.toExponential(2);
+    document.getElementById('status-text').textContent = 'Solve complete';
+    draw(); drawPolar();
+  }}
+}}
+async function runSweep(z0Override){{
+  syncFreq(); document.getElementById('status-text').textContent = 'Sweeping...';
+  const z0 = z0Override || prefs.z0 || 50.0;
+  const {{ job_id }} = await (await fetch('/api/v1/jobs/sweep', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify({{ project: currentProject, z0_ohm: z0 }}) }})).json();
+  const jr = await pollJob(job_id);
+  if(jr && jr.status === 'completed'){{ lastSweep = jr.output.result; drawSmith(); document.getElementById('status-text').textContent = `Sweep complete (${{lastSweep.points.length}} pts)`; }}
+}}
+async function runOptimize(configOverride){{
+  let config = configOverride;
+  if(!config){{
+    const keys = Object.keys(currentProject.parameters || {{}});
+    if(!keys.length){{ document.getElementById('status-text').textContent = 'Add a numeric parameter to optimize'; return; }}
+    const k = keys[0]; const curVal = Number(currentProject.parameters[k]) || 0.2375;
+    config = {{ algorithm: 'nelder_mead', bounds: [{{ name: k, min: curVal * 0.7, max: curVal * 1.3, initial: curVal }}], frequencies_mhz: [currentProject.frequency.start_mhz], max_iterations: 15, population_size: 8, seed: 42, precision: 'fast_f32' }};
+  }}
+  syncFreq(); document.getElementById('status-text').textContent = `Optimizing ${{config.bounds[0].name}}...`;
+  const {{ job_id }} = await (await fetch('/api/v1/jobs/optimize', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify({{ project: currentProject, config }}) }})).json();
+  const jr = await pollJob(job_id);
+  if(jr && jr.status === 'completed'){{ const res = jr.output.result; const k = config.bounds[0].name; currentProject = res.best_project; renderInspector(); draw(); document.getElementById('status-text').textContent = `Optimized ${{k}}=${{res.best_params[k].toFixed(4)}} (SWR ${{res.best_swr.toFixed(2)}})`; }}
+}}
+async function toggleNearField(){{
+  if(!document.getElementById('toggle-nf').checked){{ draw(); return; }}
+  syncFreq(); document.getElementById('status-text').textContent = 'Computing near-field slice...';
+  lastNearField = await (await fetch('/api/v1/near-field', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify({{ project: currentProject, freq_mhz: currentProject.frequency.start_mhz }}) }})).json();
+  document.getElementById('status-text').textContent = `Near-field slice ready (${{lastNearField.length}} pts)`;
+  draw();
+}}
+document.getElementById('precision-select').value = prefs.precision;
+document.getElementById('z0-label').textContent = String(prefs.z0);
+loadTemplates(); renderRecentsMenu(); renderInspector(); applyPaneLayout();
+</script>
+</body>
+</html>"#
+    )
+}

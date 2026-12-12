@@ -1,0 +1,24 @@
+[package]
+name = "rednec-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Axum REST and WebSocket server for Red_Nec"
+
+[dependencies]
+rednec-core.workspace = true
+rednec-solver.workspace = true
+rednec-opt.workspace = true
+rednec-ui.workspace = true
+axum.workspace = true
+tokio.workspace = true
+tower-http.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+futures-util.workspace = true
+
+[dev-dependencies]
+num-complex.workspace = true

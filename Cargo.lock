@@ -672,22 +672,22 @@ dependencies = [
 ]
 
 [[package]]
-name = "redneck-cli"
-version = "0.19.1"
+name = "rednec-cli"
+version = "0.20.0"
 dependencies = [
  "clap",
  "num-complex",
- "redneck-core",
- "redneck-opt",
- "redneck-server",
- "redneck-solver",
+ "rednec-core",
+ "rednec-opt",
+ "rednec-server",
+ "rednec-solver",
  "serde_json",
  "tokio",
 ]
 
 [[package]]
-name = "redneck-core"
-version = "0.19.1"
+name = "rednec-core"
+version = "0.20.0"
 dependencies = [
  "num-complex",
  "serde",
@@ -696,29 +696,29 @@ dependencies = [
 ]
 
 [[package]]
-name = "redneck-opt"
-version = "0.19.1"
+name = "rednec-opt"
+version = "0.20.0"
 dependencies = [
  "num-complex",
  "rayon",
- "redneck-core",
- "redneck-solver",
+ "rednec-core",
+ "rednec-solver",
  "serde",
  "serde_json",
  "thiserror",
 ]
 
 [[package]]
-name = "redneck-server"
-version = "0.19.1"
+name = "rednec-server"
+version = "0.20.0"
 dependencies = [
  "axum",
  "futures-util",
  "num-complex",
- "redneck-core",
- "redneck-opt",
- "redneck-solver",
- "redneck-ui",
+ "rednec-core",
+ "rednec-opt",
+ "rednec-solver",
+ "rednec-ui",
  "serde",
  "serde_json",
  "tokio",
@@ -727,22 +727,22 @@ dependencies = [
 ]
 
 [[package]]
-name = "redneck-solver"
-version = "0.19.1"
+name = "rednec-solver"
+version = "0.20.0"
 dependencies = [
  "num-complex",
  "rayon",
- "redneck-core",
+ "rednec-core",
  "serde",
  "thiserror",
 ]
 
 [[package]]
-name = "redneck-ui"
-version = "0.19.1"
+name = "rednec-ui"
+version = "0.20.0"
 dependencies = [
  "num-complex",
- "redneck-core",
+ "rednec-core",
  "serde",
  "serde_json",
 ]

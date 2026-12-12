@@ -1,0 +1,62 @@
+//! Pure-Rust Leptos WASM UI and `wgpu` 3D viewport for Red_Nec.
+#![forbid(unsafe_code)]
+
+pub mod app;
+pub mod currents_nearfield;
+pub mod editor;
+pub mod plots;
+pub mod theme;
+pub mod viewport;
+
+pub use app::render_app_shell_html;
+pub use currents_nearfield::{
+    build_current_overlay, build_near_field_slice_mesh, CurrentOverlay, NearFieldSliceMesh,
+    NearFieldSliceSpec, SlicePlane,
+};
+pub use editor::{AxisLock, EditorCommand, EditorState, SnapSettings};
+pub use plots::{
+    build_radiation_pattern_mesh, render_polar_cut_svg, render_smith_chart_svg, render_sweep_svg,
+    Colormap, PatternMesh, PatternRenderConfig, PatternScale, PolarTrace, PolarizationView,
+    SweepMetric,
+};
+pub use theme::{theme_css_vars, ThemePalette, DARK_THEME};
+pub use viewport::{AxisLabel, OrbitCamera, Vertex3D, ViewportScene, WGSL_VIEWPORT_SHADER};
+
+pub fn ui_version() -> &'static str {
+    let _ = rednec_core::VERSION;
+    env!("CARGO_PKG_VERSION")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ui_matches_core_version() {
+        assert_eq!(ui_version(), rednec_core::VERSION);
+    }
+
+    #[test]
+    fn shell_html_contains_dark_theme_and_logo() {
+        let html = render_app_shell_html();
+        assert!(html.contains("#0b0a0a"));
+        assert!(html.contains("#c81414"));
+        assert!(html.contains("/api/v1/logo.png"));
+        assert!(html.contains("Red_Nec"));
+        assert!(html.contains("drawAxisGuides"));
+        assert!(html.contains("rgba(239,68,68,"));
+        assert!(html.contains("rgba(34,197,94,"));
+        assert!(html.contains("rgba(59,130,246,"));
+        assert!(html.contains("data-menu=\"file\""));
+        assert!(html.contains("data-menu=\"edit\""));
+        assert!(html.contains("data-menu=\"run\""));
+        assert!(html.contains("data-menu=\"view\""));
+        assert!(html.contains("data-menu=\"help\""));
+        assert!(html.contains("modal-preferences"));
+        assert!(html.contains("modal-sweep"));
+        assert!(html.contains("modal-optimize"));
+        assert!(html.contains("modal-legal"));
+        assert!(html.contains("modal-manual"));
+        assert!(WGSL_VIEWPORT_SHADER.contains("vs_main"));
+    }
+}

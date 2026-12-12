@@ -1,0 +1,14 @@
+[package]
+name = "rednec-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Leptos WASM frontend and wgpu 3D viewport for Red_Nec"
+
+[dependencies]
+rednec-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+num-complex.workspace = true

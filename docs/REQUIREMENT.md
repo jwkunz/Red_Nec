@@ -1,8 +1,8 @@
-# Red_Neck — Software Requirements Specification
+# Red_Nec — Software Requirements Specification
 
-- **Project Name:** Red_Neck
+- **Project Name:** Red_Nec
 - **Version:** `0.0.0`
-- **Repository:** `https://github.com/jwkunz/Red_Neck` (Public)
+- **Repository:** `https://github.com/jwkunz/Red_Nec` (Public)
 - **License:** Dual-licensed `MIT OR Apache-2.0`
 - **Target Platforms:** Linux, macOS (Intel & Apple Silicon), Windows (`x86_64`, `aarch64`)
 
@@ -10,7 +10,7 @@
 
 ## 1. Executive Summary
 
-**Red_Neck** is a modern, memory-safe Rust replacement and major upgrade to the Numerical Electromagnetics Code (NEC-2 / NEC-4) software suite. It combines a high-performance, multi-threaded CPU and cross-platform GPU (`wgpu`) electromagnetic solver with a locally hosted Rust web server and a pure-Rust WebAssembly (`Leptos` + `wgpu`/WebGL2) graphical user interface for interactive 3D antenna modeling, simulation, optimization, and visualization.
+**Red_Nec** is a modern, memory-safe Rust replacement and major upgrade to the Numerical Electromagnetics Code (NEC-2 / NEC-4) software suite. It combines a high-performance, multi-threaded CPU and cross-platform GPU (`wgpu`) electromagnetic solver with a locally hosted Rust web server and a pure-Rust WebAssembly (`Leptos` + `wgpu`/WebGL2) graphical user interface for interactive 3D antenna modeling, simulation, optimization, and visualization.
 
 ---
 
@@ -86,12 +86,12 @@ Because WGSL/`wgpu` does not guarantee universal native `f64` compute support ac
 ### 4.2 Proposed Cargo Workspace Layout
 | Crate | Responsibility |
 |---|---|
-| `redneck-core` | Geometry AST, parametric expression engine, validation linter, `.nec` / JSON / Touchstone / CSV I/O |
-| `redneck-solver` | NEC-2/4 wire MoM, Sommerfeld-Norton ground, patches/RWG, direct/iterative/MLFMM solvers, CPU + `wgpu` backends |
-| `redneck-opt` | Multi-objective antenna optimizer (Nelder-Mead, Differential Evolution, PSO) |
-| `redneck-server` | `axum` REST & WebSocket API, job scheduler, embedded WASM frontend asset hosting |
-| `redneck-ui` | Leptos WASM GUI, interactive 3D `wgpu` viewport, 2D polar/Smith/sweep plotting |
-| `redneck-cli` | Headless CLI for batch solving, sweeping, optimizing, validating, converting, and launching the server |
+| `rednec-core` | Geometry AST, parametric expression engine, validation linter, `.nec` / JSON / Touchstone / CSV I/O |
+| `rednec-solver` | NEC-2/4 wire MoM, Sommerfeld-Norton ground, patches/RWG, direct/iterative/MLFMM solvers, CPU + `wgpu` backends |
+| `rednec-opt` | Multi-objective antenna optimizer (Nelder-Mead, Differential Evolution, PSO) |
+| `rednec-server` | `axum` REST & WebSocket API, job scheduler, embedded WASM frontend asset hosting |
+| `rednec-ui` | Leptos WASM GUI, interactive 3D `wgpu` viewport, 2D polar/Smith/sweep plotting |
+| `rednec-cli` | Headless CLI for batch solving, sweeping, optimizing, validating, converting, and launching the server |
 
 ---
 
@@ -117,7 +117,7 @@ Real-time and pre-solve NEC modeling rule checks with severity levels (`Error`, 
 
 ### 5.4 File Format Support
 - **Legacy `.nec` Import/Export:** Compatible with NEC-2, 4NEC2, EZNEC, and NEC-4 card decks, preserving comments and symbolic expressions where applicable.
-- **Native Project Format (`.redneck.json`):** Versioned JSON schema storing parametric variables, geometry, excitations, loads, solver/precision configuration, optimization objectives, and UI state.
+- **Native Project Format (`.rednec.json`):** Versioned JSON schema storing parametric variables, geometry, excitations, loads, solver/precision configuration, optimization objectives, and UI state.
 - **Engineering Exports:**
   - Touchstone S-parameters (`.s1p`, `.s2p`, `.sNp` with configurable reference impedance $Z_0$).
   - CSV tables (frequency sweeps, segment currents, far-field patterns, near-field grids).
@@ -157,7 +157,7 @@ Real-time and pre-solve NEC modeling rule checks with severity levels (`Error`, 
 
 ### 7.2 Headless CLI & Batch Mode
 - Subcommands: `solve`, `sweep`, `optimize`, `validate`, `convert`, `serve`, `bench`.
-- Batch processing of `.nec` and `.redneck.json` inputs with deterministic machine-readable outputs (JSON, CSV, Touchstone) and CI-friendly exit codes.
+- Batch processing of `.nec` and `.rednec.json` inputs with deterministic machine-readable outputs (JSON, CSV, Touchstone) and CI-friendly exit codes.
 
 ### 7.3 Scriptable HTTP REST & WebSocket API
 - Versioned REST API (`/api/v1/...`) for project management, linting, launching single/sweep/optimization jobs, and fetching structured results.
@@ -188,8 +188,8 @@ Real-time and pre-solve NEC modeling rule checks with severity levels (`Error`, 
 ## 9. Phased Implementation Roadmap
 
 1. **Phase 0 — Foundation (`v0.0.0`):** Git repository, requirements specification, Cargo workspace skeleton, licenses, and CI setup.
-2. **Phase 1 — Core Solver & CLI:** `redneck-core` (`.nec` parser/exporter, geometry AST, linter), `redneck-solver` NEC-2 `f64` CPU reference solver, validation suite, and headless CLI.
-3. **Phase 2 — Web Server & Leptos/wgpu GUI:** `redneck-server` (`axum` REST/WS), `redneck-ui` (Leptos + `wgpu` 3D viewport, interactive wire editor, parametric templates, 3D patterns, 2D polar, Smith chart, and sweeps).
+2. **Phase 1 — Core Solver & CLI:** `rednec-core` (`.nec` parser/exporter, geometry AST, linter), `rednec-solver` NEC-2 `f64` CPU reference solver, validation suite, and headless CLI.
+3. **Phase 2 — Web Server & Leptos/wgpu GUI:** `rednec-server` (`axum` REST/WS), `rednec-ui` (Leptos + `wgpu` 3D viewport, interactive wire editor, parametric templates, 3D patterns, 2D polar, Smith chart, and sweeps).
 4. **Phase 3 — GPU Acceleration & NEC-4:** `wgpu` compute kernels, user-selectable precision (`f32`/Mixed/`f64`), NEC-4 extensions (buried/insulated wires, enhanced junctions), and current/near-field visualizations.
 5. **Phase 4 — Surfaces & Large-Scale Solvers:** Legacy patches, RWG triangular mesh solver, iterative Krylov solvers (GMRES/BiCGSTAB), and MLFMM/H-matrix acceleration.
 6. **Phase 5 — Optimizer & v1.0.0 Release:** Built-in Antenna Optimizer (Nelder-Mead, DE, PSO), OpenAPI polish, cross-platform release binaries.

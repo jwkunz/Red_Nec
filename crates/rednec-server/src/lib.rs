@@ -1,0 +1,128 @@
+//! Axum HTTP REST and WebSocket server hosting the Red_Nec API and embedded GUI.
+#![forbid(unsafe_code)]
+
+pub mod api;
+pub mod state;
+
+use std::net::SocketAddr;
+
+pub use api::{build_router, JobSubmitted, SolveJobRequest, SweepJobRequest};
+pub use state::{AppState, JobOutput, JobRecord, JobStatus, WsEvent};
+
+pub fn server_version() -> &'static str {
+    let _ = (
+        rednec_core::VERSION,
+        rednec_solver::solver_version(),
+        rednec_opt::optimizer_version(),
+    );
+    env!("CARGO_PKG_VERSION")
+}
+
+/// Starts the Red_Nec HTTP/WebSocket server on `addr`.
+pub async fn serve(addr: SocketAddr) -> std::io::Result<()> {
+    let state = AppState::new();
+    let app = build_router(state);
+    let listener = tokio::net::TcpListener::bind(addr).await?;
+    axum::serve(listener, app).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::body::Body;
+    use axum::http::{Request, StatusCode};
+    use rednec_core::{Excitation, ExprValue, ExprVec3, FrequencySpec, GeometryCommand, Project};
+    use std::time::Duration;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    #[test]
+    fn server_matches_core_version() {
+        assert_eq!(server_version(), rednec_core::VERSION);
+    }
+
+    #[tokio::test]
+    async fn rest_api_health_openapi_and_solve_job_work() {
+        let state = AppState::new();
+        let app = build_router(state.clone());
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+
+        let server_handle = tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+
+        // Simple raw HTTP GET /api/v1/health check
+        let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+        stream
+            .write_all(
+                b"GET /api/v1/health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+            )
+            .await
+            .unwrap();
+        let mut resp = String::new();
+        stream.read_to_string(&mut resp).await.unwrap();
+        assert!(resp.contains("200 OK"));
+        assert!(resp.contains("rednec-server"));
+
+        // Verify solve job lifecycle via direct state + handler
+        let mut proj = Project {
+            name: "API Dipole".into(),
+            frequency: FrequencySpec {
+                start_mhz: 300.0,
+                step_mhz: 0.0,
+                count: 1,
+                multiplicative: false,
+            },
+            ..Project::default()
+        };
+        proj.geometry.push(GeometryCommand::Wire {
+            tag: 1,
+            segments: 11,
+            start: ExprVec3::new(0.0, 0.0, "-0.24 * lambda"),
+            end: ExprVec3::new(0.0, 0.0, "0.24 * lambda"),
+            radius: ExprValue::expr("0.001 * lambda"),
+            length_ratio: None,
+            radius_ratio: None,
+        });
+        proj.excitations.push(Excitation::VoltageSource {
+            tag: 1,
+            segment: 6,
+            voltage: num_complex::Complex64::new(1.0, 0.0),
+        });
+
+        let body = serde_json::to_string(&SolveJobRequest {
+            project: proj,
+            freq_mhz: Some(300.0),
+            include_far_field: false,
+            precision: rednec_solver::PrecisionMode::Mixed,
+        })
+        .unwrap();
+        let req_str = format!(
+            "POST /api/v1/jobs/solve HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            body.len(),
+            body
+        );
+        let mut s2 = tokio::net::TcpStream::connect(addr).await.unwrap();
+        s2.write_all(req_str.as_bytes()).await.unwrap();
+        let mut r2 = String::new();
+        s2.read_to_string(&mut r2).await.unwrap();
+        assert!(r2.contains("202 Accepted"));
+        let json_part = r2.split("\r\n\r\n").nth(1).unwrap();
+        let submitted: JobSubmitted = serde_json::from_str(json_part).unwrap();
+
+        // Wait briefly for background solve to finish
+        let mut completed = false;
+        for _ in 0..40 {
+            if let Some(rec) = state.jobs.read().unwrap().get(&submitted.job_id) {
+                if rec.status == JobStatus::Completed {
+                    completed = true;
+                    break;
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+        assert!(completed, "solve job did not complete in time");
+        let _ = (Body::empty(), Request::builder(), StatusCode::OK);
+        server_handle.abort();
+    }
+}

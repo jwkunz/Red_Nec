@@ -61,49 +61,7 @@ async fn serve_logo() -> Response {
 }
 
 async fn index_html() -> Html<String> {
-    Html(format!(
-        r#"<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8"/>
-<meta name="viewport" content="width=device-width,initial-scale=1"/>
-<title>Red_Neck v{ver}</title>
-<style>
-:root {{
-  --bg-primary: #0b0a0a;
-  --bg-surface: #141010;
-  --bg-elevated: #1e1817;
-  --border-umber: #3b271e;
-  --border-bronze: #583828;
-  --accent-crimson: #c81414;
-  --accent-crimson-hover: #dc2626;
-  --text-primary: #f2e2c4;
-  --text-secondary: #d8bc90;
-  --text-muted: #9c8366;
-}}
-body {{ margin:0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg-primary); color: var(--text-primary); display:flex; align-items:center; justify-content:center; min-height:100vh; }}
-.card {{ background: var(--bg-surface); border: 1px solid var(--border-umber); border-radius: 12px; padding: 2rem; max-width: 560px; text-align: center; box-shadow: 0 12px 32px rgba(0,0,0,0.6); }}
-.logo {{ width: 140px; height: auto; border-radius: 8px; margin-bottom: 1rem; }}
-h1 {{ margin: 0.25rem 0; color: var(--text-primary); }}
-p {{ color: var(--text-secondary); }}
-a.btn {{ display:inline-block; margin: 0.5rem; padding: 0.6rem 1.2rem; background: var(--accent-crimson); color: var(--text-primary); text-decoration:none; border-radius:6px; font-weight:600; }}
-a.btn:hover {{ background: var(--accent-crimson-hover); }}
-</style>
-</head>
-<body>
-<div class="card">
-  <img class="logo" src="/api/v1/logo.png" alt="Red_Neck Logo"/>
-  <h1>Red_Neck v{ver}</h1>
-  <p>Rust NEC-2 / NEC-4 Electromagnetic Modeling &amp; Simulation Server</p>
-  <div>
-    <a class="btn" href="/api/v1/health">Health</a>
-    <a class="btn" href="/api/v1/openapi.json">OpenAPI Schema</a>
-  </div>
-</div>
-</body>
-</html>"#,
-        ver = redneck_core::VERSION
-    ))
+    Html(redneck_ui::render_app_shell_html())
 }
 
 async fn openapi_schema() -> Json<Value> {

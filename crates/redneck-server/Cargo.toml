@@ -11,6 +11,7 @@ description = "Axum REST and WebSocket server for Red_Neck"
 redneck-core.workspace = true
 redneck-solver.workspace = true
 redneck-opt.workspace = true
+redneck-ui.workspace = true
 axum.workspace = true
 tokio.workspace = true
 tower-http.workspace = true

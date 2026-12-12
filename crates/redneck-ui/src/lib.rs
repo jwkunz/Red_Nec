@@ -1,4 +1,12 @@
-//! Pure-Rust Leptos WASM UI and wgpu 3D viewport for Red_Neck.
+//! Pure-Rust Leptos WASM UI and `wgpu` 3D viewport for Red_Neck.
+
+pub mod app;
+pub mod theme;
+pub mod viewport;
+
+pub use app::render_app_shell_html;
+pub use theme::{theme_css_vars, ThemePalette, DARK_THEME};
+pub use viewport::{OrbitCamera, Vertex3D, ViewportScene, WGSL_VIEWPORT_SHADER};
 
 pub fn ui_version() -> &'static str {
     let _ = redneck_core::VERSION;
@@ -12,5 +20,14 @@ mod tests {
     #[test]
     fn ui_matches_core_version() {
         assert_eq!(ui_version(), redneck_core::VERSION);
+    }
+
+    #[test]
+    fn shell_html_contains_dark_theme_and_logo() {
+        let html = render_app_shell_html();
+        assert!(html.contains("#0b0a0a"));
+        assert!(html.contains("#c81414"));
+        assert!(html.contains("/api/v1/logo.png"));
+        assert!(WGSL_VIEWPORT_SHADER.contains("vs_main"));
     }
 }

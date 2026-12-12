@@ -234,7 +234,7 @@ footer {{ grid-column: 1 / -1; background: var(--bg-surface); border-top: 1px so
   </aside>
   <main id="pane-viewport">
     <canvas id="viewport"></canvas>
-    <div class="hud">Drag: Orbit &middot; Wheel: Zoom &middot; Renderer: 3D Viewport (WebGPU/WebGL2)</div>
+    <div class="hud" id="viewport-hud">Drag: Orbit &middot; Wheel: Zoom &middot; Projection: Orthographic</div>
   </main>
   <aside class="right" id="col-right">
     <section class="panel-card" id="pane-feedpoint">
@@ -335,6 +335,11 @@ footer {{ grid-column: 1 / -1; background: var(--bg-surface); border-top: 1px so
       <option value="strict_f64">Strict f64</option>
       <option value="mixed">Mixed (f32 GPU + f64 refinement)</option>
       <option value="fast_f32">Fast f32</option>
+    </select>
+    <label>3D Viewport Projection</label>
+    <select id="pref-projection" style="width:100%">
+      <option value="orthographic">Orthographic</option>
+      <option value="perspective">Perspective</option>
     </select>
     <label>Axis Guide Opacity (0.05 - 0.80)</label>
     <input id="pref-axis-alpha" type="number" step="0.05" min="0.05" max="0.8" value="0.28" style="width:100%"/>
@@ -498,7 +503,7 @@ let paneVisibility = {{
   feedpoint: true, patternAnalysis: true, plots: true, messages: true,
   status: true
 }};
-let prefs = Object.assign({{ z0: 50, precision: 'strict_f64', axisAlpha: 0.28, showGrid: true, showAxes: true }}, JSON.parse(localStorage.getItem('rednec_prefs') || '{{}}'));
+let prefs = Object.assign({{ z0: 50, precision: 'strict_f64', projection: 'orthographic', axisAlpha: 0.28, showGrid: true, showAxes: true }}, JSON.parse(localStorage.getItem('rednec_prefs') || '{{}}'));
 function cx(v){{
   if(Array.isArray(v)) return {{ re: Number(v[0]) || 0, im: Number(v[1]) || 0 }};
   if(v && typeof v === 'object') return {{ re: Number(v.re) || 0, im: Number(v.im) || 0 }};
@@ -837,9 +842,17 @@ async function handleFileOpen(ev){{
   ev.target.value = '';
 }}
 
+function updateViewportHud(){{
+  const hud = document.getElementById('viewport-hud');
+  if(hud){{
+    const mode = prefs.projection === 'perspective' ? 'Perspective' : 'Orthographic';
+    hud.innerHTML = `Drag: Orbit &middot; Wheel: Zoom &middot; Projection: ${{mode}}`;
+  }}
+}}
 function openPreferencesModal(){{
   document.getElementById('pref-z0').value = prefs.z0;
   document.getElementById('pref-precision').value = prefs.precision;
+  document.getElementById('pref-projection').value = prefs.projection || 'orthographic';
   document.getElementById('pref-axis-alpha').value = prefs.axisAlpha;
   document.getElementById('pref-show-grid').checked = prefs.showGrid;
   document.getElementById('pref-show-axes').checked = prefs.showAxes;
@@ -848,12 +861,14 @@ function openPreferencesModal(){{
 function savePreferences(){{
   prefs.z0 = Math.max(1, Number(document.getElementById('pref-z0').value) || 50);
   prefs.precision = document.getElementById('pref-precision').value || 'strict_f64';
+  prefs.projection = document.getElementById('pref-projection').value === 'perspective' ? 'perspective' : 'orthographic';
   prefs.axisAlpha = Math.max(0.05, Math.min(0.8, Number(document.getElementById('pref-axis-alpha').value) || 0.28));
   prefs.showGrid = document.getElementById('pref-show-grid').checked;
   prefs.showAxes = document.getElementById('pref-show-axes').checked;
   localStorage.setItem('rednec_prefs', JSON.stringify(prefs));
   document.getElementById('precision-select').value = prefs.precision;
   document.getElementById('z0-label').textContent = String(prefs.z0);
+  updateViewportHud();
   closeModals(); draw();
   logMessage('info', 'Preferences updated');
 }}
@@ -969,8 +984,8 @@ function project3d(p){{
   const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
   const x1 = p[0]*cy - p[1]*sy, y1 = p[0]*sy + p[1]*cy;
   const y2 = y1*cp - p[2]*sp, z2 = y1*sp + p[2]*cp;
-  const depth = dist - y2;
-  const scale = Math.min(canvas.width, canvas.height) * 0.75 / Math.max(0.2, depth);
+  const denom = prefs.projection === 'perspective' ? Math.max(0.2, dist - y2) : Math.max(0.2, dist);
+  const scale = Math.min(canvas.width, canvas.height) * 0.75 / denom;
   return [canvas.width/2 + x1*scale, canvas.height/2 - z2*scale];
 }}
 function line3d(a, b, color, width=1){{
@@ -1628,6 +1643,7 @@ async function toggleNearField(){{
 }}
 document.getElementById('precision-select').value = prefs.precision;
 document.getElementById('z0-label').textContent = String(prefs.z0);
+updateViewportHud();
 renderSolverStatus({{ status: 'queued', progress: 0, message: 'Idle', stages: DEFAULT_SOLVE_STAGES, elapsed_secs: 0, eta_secs: null }});
 pollSystemMetrics();
 setInterval(pollSystemMetrics, 1500);

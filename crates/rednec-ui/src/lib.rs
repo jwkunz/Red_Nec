@@ -20,7 +20,9 @@ pub use plots::{
     SweepMetric,
 };
 pub use theme::{theme_css_vars, ThemePalette, DARK_THEME};
-pub use viewport::{AxisLabel, OrbitCamera, Vertex3D, ViewportScene, WGSL_VIEWPORT_SHADER};
+pub use viewport::{
+    AxisLabel, OrbitCamera, ProjectionMode, Vertex3D, ViewportScene, WGSL_VIEWPORT_SHADER,
+};
 
 pub fn ui_version() -> &'static str {
     let _ = rednec_core::VERSION;
@@ -95,6 +97,8 @@ mod tests {
         assert!(html.contains("/api/v1/jobs/param-sweep"));
         assert!(html.contains("evalExprLocal"));
         assert!(html.contains("compileGeometryLocal"));
+        assert!(html.contains("pref-projection"));
+        assert!(html.contains("projection: 'orthographic'"));
         assert!(WGSL_VIEWPORT_SHADER.contains("vs_main"));
     }
 }

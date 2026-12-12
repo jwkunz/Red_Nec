@@ -46,6 +46,15 @@ pub struct Vertex3D {
     pub color: [f32; 4],
 }
 
+/// Camera projection mode for the 3D viewport.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProjectionMode {
+    #[default]
+    Orthographic,
+    Perspective,
+}
+
 /// Interactive spherical orbit camera for the 3D antenna viewport.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OrbitCamera {
@@ -57,6 +66,8 @@ pub struct OrbitCamera {
     pub aspect: f32,
     pub near: f32,
     pub far: f32,
+    #[serde(default)]
+    pub projection: ProjectionMode,
 }
 
 impl Default for OrbitCamera {
@@ -70,6 +81,7 @@ impl Default for OrbitCamera {
             aspect: 16.0 / 9.0,
             near: 0.01,
             far: 1000.0,
+            projection: ProjectionMode::Orthographic,
         }
     }
 }
@@ -109,7 +121,17 @@ impl OrbitCamera {
     pub fn view_projection_matrix(&self) -> [[f32; 4]; 4] {
         let eye = self.eye();
         let view = look_at_z_up(eye, self.target);
-        let proj = perspective_rh_zo(self.fov_y_rad, self.aspect.max(0.1), self.near, self.far);
+        let aspect = self.aspect.max(0.1);
+        let proj = match self.projection {
+            ProjectionMode::Orthographic => {
+                let half_h = (self.distance * (0.5 * self.fov_y_rad).tan()).max(0.05);
+                let half_w = half_h * aspect;
+                orthographic_rh_zo(-half_w, half_w, -half_h, half_h, -self.far, self.far)
+            }
+            ProjectionMode::Perspective => {
+                perspective_rh_zo(self.fov_y_rad, aspect, self.near, self.far)
+            }
+        };
         mul_mat4(proj, view)
     }
 }
@@ -333,6 +355,30 @@ fn perspective_rh_zo(fov_y: f32, aspect: f32, near: f32, far: f32) -> [[f32; 4];
     ]
 }
 
+fn orthographic_rh_zo(
+    left: f32,
+    right: f32,
+    bottom: f32,
+    top: f32,
+    near: f32,
+    far: f32,
+) -> [[f32; 4]; 4] {
+    let rl = 1.0 / (right - left);
+    let tb = 1.0 / (top - bottom);
+    let fn_inv = 1.0 / (near - far);
+    [
+        [2.0 * rl, 0.0, 0.0, 0.0],
+        [0.0, 2.0 * tb, 0.0, 0.0],
+        [0.0, 0.0, fn_inv, 0.0],
+        [
+            -(right + left) * rl,
+            -(top + bottom) * tb,
+            near * fn_inv,
+            1.0,
+        ],
+    ]
+}
+
 fn mul_mat4(a: [[f32; 4]; 4], b: [[f32; 4]; 4]) -> [[f32; 4]; 4] {
     let mut out = [[0.0; 4]; 4];
     for c in 0..4 {
@@ -379,10 +425,15 @@ mod tests {
         assert!(scene.axis_labels.iter().all(|l| l.color[3] < 0.7));
 
         let mut cam = OrbitCamera::default();
+        assert_eq!(cam.projection, ProjectionMode::Orthographic);
         cam.orbit(0.2, 0.1);
         cam.zoom(0.8);
         cam.pan(10.0, -5.0);
-        let vp = cam.view_projection_matrix();
-        assert!(vp[0][0].is_finite());
+        let vp_ortho = cam.view_projection_matrix();
+        assert!(vp_ortho[0][0].is_finite());
+        cam.projection = ProjectionMode::Perspective;
+        let vp_persp = cam.view_projection_matrix();
+        assert!(vp_persp[0][0].is_finite());
+        assert_ne!(vp_ortho, vp_persp);
     }
 }

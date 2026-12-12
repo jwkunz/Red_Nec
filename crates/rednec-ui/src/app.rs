@@ -43,6 +43,7 @@ button {{ cursor: pointer; font-weight: 600; }}
 button:hover {{ border-color: var(--accent-crimson-hover); }}
 button.primary {{ background: var(--accent-crimson); border-color: var(--accent-crimson-hover); }}
 button.primary:hover {{ background: var(--accent-crimson-hover); }}
+button:disabled {{ opacity: 0.42; cursor: not-allowed; filter: grayscale(0.4); }}
 aside {{ background: var(--bg-surface); border-right: 1px solid var(--border-umber); padding: 12px; overflow-y: auto; }}
 aside.right {{ border-right: none; border-left: 1px solid var(--border-umber); }}
 main {{ position: relative; background: #0a0909; overflow: hidden; }}
@@ -135,9 +136,9 @@ footer {{ grid-column: 1 / -1; background: var(--bg-surface); border-top: 1px so
       <button class="menu-trigger" onclick="toggleMenu('run')">Run</button>
       <div class="menu-dropdown">
         <button class="menu-action" onclick="closeMenus(); runInspect()"><span>Inspect</span><span class="menu-hint">F6</span></button>
-        <button class="menu-action" onclick="closeMenus(); runSolve()"><span>Solve</span><span class="menu-hint">F5</span></button>
+        <button class="menu-action" id="menu-solve" onclick="closeMenus(); runSolve()" disabled><span>Solve</span><span class="menu-hint">F5</span></button>
         <div class="menu-sep"></div>
-        <button class="menu-action" onclick="openSweepModal()"><span>Frequency Sweep...</span></button>
+        <button class="menu-action" id="menu-sweep" onclick="openSweepModal()" disabled><span>Frequency Sweep...</span></button>
         <button class="menu-action" onclick="openOptimizeModal()"><span>Optimize...</span></button>
       </div>
     </div>
@@ -184,10 +185,10 @@ footer {{ grid-column: 1 / -1; background: var(--bg-surface); border-top: 1px so
       <button onclick="redoEdit()">Redo</button>
       <button onclick="resetCamera()">Reset View</button>
       <select id="precision-select" title="Numerical Precision"><option value="strict_f64">Strict f64</option><option value="mixed">Mixed (f32+f64)</option><option value="fast_f32">Fast f32</option></select>
-      <button onclick="openSweepModal()">Sweep</button>
+      <button id="btn-sweep" onclick="openSweepModal()" disabled>Sweep</button>
       <button onclick="openOptimizeModal()">Optimize</button>
       <button id="btn-inspect" onclick="runInspect()">Inspect</button>
-      <button class="primary" onclick="runSolve()">Solve</button>
+      <button class="primary" id="btn-solve" onclick="runSolve()" disabled>Solve</button>
     </div>
   </header>
   <aside id="col-left">
@@ -410,6 +411,7 @@ const ctx = canvas.getContext('2d');
 let yaw = 0.78, pitch = 0.45, dist = 2.4, dragging = false, lx = 0, ly = 0;
 let undoStack = [], redoStack = [], lastFarField = null, lastSweep = null, lastSolve = null, lastNearField = null;
 let currentProjectId = null;
+let inspectPassed = false;
 let paneVisibility = {{
   freq: true, overlay: true, variables: true, draw: true, elements: true,
   viewport: true,
@@ -624,9 +626,23 @@ async function confirmRunOptimize(){{
   await runOptimize({{ algorithm: alg, bounds: [{{ name: k, min: minV, max: maxV, initial: initV }}], frequencies_mhz: [currentProject.frequency.start_mhz], max_iterations: iters, population_size: pop, seed: 42, precision: 'fast_f32' }});
 }}
 
-function pushUndo(){{ undoStack.push(JSON.stringify(currentProject)); redoStack = []; }}
-function undoEdit(){{ if(!undoStack.length) return; redoStack.push(JSON.stringify(currentProject)); currentProject = JSON.parse(undoStack.pop()); renderInspector(); draw(); }}
-function redoEdit(){{ if(!redoStack.length) return; undoStack.push(JSON.stringify(currentProject)); currentProject = JSON.parse(redoStack.pop()); renderInspector(); draw(); }}
+function updateSolveLockout(){{
+  const locked = !inspectPassed;
+  const tip = locked ? 'Run Inspect with 0 warnings and 0 errors to unlock Solve' : '';
+  ['btn-solve', 'btn-sweep', 'menu-solve', 'menu-sweep'].forEach(id => {{
+    const el = document.getElementById(id);
+    if(el){{ el.disabled = locked; el.title = tip; }}
+  }});
+}}
+function invalidateInspect(){{
+  if(inspectPassed){{
+    inspectPassed = false;
+    updateSolveLockout();
+  }}
+}}
+function pushUndo(){{ undoStack.push(JSON.stringify(currentProject)); redoStack = []; invalidateInspect(); }}
+function undoEdit(){{ if(!undoStack.length) return; redoStack.push(JSON.stringify(currentProject)); currentProject = JSON.parse(undoStack.pop()); invalidateInspect(); renderInspector(); draw(); }}
+function redoEdit(){{ if(!redoStack.length) return; undoStack.push(JSON.stringify(currentProject)); currentProject = JSON.parse(redoStack.pop()); invalidateInspect(); renderInspector(); draw(); }}
 function resize(){{ if(!paneVisibility.viewport) return; canvas.width = canvas.clientWidth; canvas.height = canvas.clientHeight; draw(); drawPolar(); drawSmith(); }}
 window.addEventListener('resize', resize);
 canvas.addEventListener('mousedown', e => {{ dragging = true; lx = e.clientX; ly = e.clientY; }});
@@ -867,23 +883,37 @@ async function runInspect(){{
     const lint = await resp.json();
     const errs = lint.diagnostics.filter(d => d.severity === 'error').length;
     const warns = lint.diagnostics.filter(d => d.severity === 'warning').length;
-    if(!lint.diagnostics.length){{
-      logMessage('ok', `Inspect passed: ${{lint.segment_count}} segments at ${{lint.frequency_mhz.toFixed(1)}} MHz (0 issues)`);
+    if(!lint.diagnostics.length || (errs === 0 && warns === 0)){{
+      inspectPassed = true;
+      updateSolveLockout();
+      logMessage('ok', `Inspect passed: ${{lint.segment_count}} segments at ${{lint.frequency_mhz.toFixed(1)}} MHz (0 warnings, 0 errors — Solve unlocked)`);
     }} else {{
-      logMessage(errs > 0 ? 'error' : 'warn', `Inspect: ${{lint.segment_count}} segs — ${{errs}} error(s), ${{warns}} warning(s), ${{lint.diagnostics.length}} total`);
+      inspectPassed = false;
+      updateSolveLockout();
+      logMessage(errs > 0 ? 'error' : 'warn', `Inspect failed (Solve locked): ${{lint.segment_count}} segs — ${{errs}} error(s), ${{warns}} warning(s)`);
       lint.diagnostics.forEach(d => {{
         const lvl = d.severity === 'error' ? 'error' : (d.severity === 'warning' ? 'warn' : 'info');
         logMessage(lvl, `[${{d.code}}] ${{d.message}}`);
       }});
     }}
   }} catch(err) {{
+    inspectPassed = false;
+    updateSolveLockout();
     logMessage('error', `Inspect failed: ${{err.message}}`);
   }}
 }}
 async function runSolve(){{
+  if(!inspectPassed){{ logMessage('warn', 'Solve locked out: run Inspect with 0 warnings/errors first'); return; }}
   syncFreq(); logMessage('info', `Solving at ${{currentProject.frequency.start_mhz}} MHz...`);
   const prec = document.getElementById('precision-select').value || prefs.precision;
-  const {{ job_id }} = await (await fetch('/api/v1/jobs/solve', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify({{ project: currentProject, freq_mhz: currentProject.frequency.start_mhz, include_far_field: true, precision: prec }}) }})).json();
+  const resp = await fetch('/api/v1/jobs/solve', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify({{ project: currentProject, freq_mhz: currentProject.frequency.start_mhz, include_far_field: true, precision: prec }}) }});
+  if(!resp.ok){{
+    const errData = await resp.json().catch(() => ({{ error: resp.statusText }}));
+    inspectPassed = false; updateSolveLockout();
+    logMessage('error', errData.error || 'Solve rejected by server');
+    return;
+  }}
+  const {{ job_id }} = await resp.json();
   const jr = await pollJob(job_id);
   if(jr && jr.status === 'completed'){{ const r = jr.output.result; lastSolve = r; const z = r.feedpoints[0].impedance; lastFarField = jr.output.far_field;
     const z0 = prefs.z0 || 50;
@@ -907,9 +937,17 @@ async function runSolve(){{
   }}
 }}
 async function runSweep(z0Override){{
+  if(!inspectPassed){{ logMessage('warn', 'Sweep locked out: run Inspect with 0 warnings/errors first'); return; }}
   syncFreq(); logMessage('info', `Running frequency sweep (${{currentProject.frequency.count}} pts)...`);
   const z0 = z0Override || prefs.z0 || 50.0;
-  const {{ job_id }} = await (await fetch('/api/v1/jobs/sweep', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify({{ project: currentProject, z0_ohm: z0 }}) }})).json();
+  const resp = await fetch('/api/v1/jobs/sweep', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify({{ project: currentProject, z0_ohm: z0 }}) }});
+  if(!resp.ok){{
+    const errData = await resp.json().catch(() => ({{ error: resp.statusText }}));
+    inspectPassed = false; updateSolveLockout();
+    logMessage('error', errData.error || 'Sweep rejected by server');
+    return;
+  }}
+  const {{ job_id }} = await resp.json();
   const jr = await pollJob(job_id);
   if(jr && jr.status === 'completed'){{ lastSweep = jr.output.result; drawSmith(); logMessage('ok', `Sweep complete (${{lastSweep.points.length}} pts)`); }}
   else if(jr && jr.status === 'failed'){{ logMessage('error', `Sweep failed: ${{jr.error || 'unknown error'}}`); }}
@@ -941,8 +979,8 @@ renderSolverStatus({{ status: 'queued', progress: 0, message: 'Idle', stages: DE
 pollSystemMetrics();
 setInterval(pollSystemMetrics, 1500);
 connectStatusWs();
-loadTemplates(); renderRecentsMenu(); renderInspector(); applyPaneLayout();
-logMessage('info', 'Red_Nec Studio ready');
+loadTemplates(); renderRecentsMenu(); renderInspector(); applyPaneLayout(); updateSolveLockout();
+logMessage('info', 'Red_Nec Studio ready (run Inspect to unlock Solve)');
 </script>
 </body>
 </html>"#

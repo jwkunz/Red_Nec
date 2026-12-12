@@ -71,6 +71,8 @@ mod tests {
         assert!(html.contains("pane-plots"));
         assert!(html.contains("pane-messages"));
         assert!(html.contains("btn-inspect"));
+        assert!(html.contains("btn-solve"));
+        assert!(html.contains("updateSolveLockout"));
         assert!(html.contains("runInspect()"));
         assert!(html.contains("solver-stage-bar"));
         assert!(html.contains("solver-eta"));

@@ -293,7 +293,32 @@ pub struct JobSubmitted {
 async fn submit_solve_job(
     State(state): State<AppState>,
     Json(req): Json<SolveJobRequest>,
-) -> (StatusCode, Json<JobSubmitted>) {
+) -> Response {
+    match lint_project(&req.project) {
+        Ok(report) if report.error_count() > 0 || report.warning_count() > 0 => {
+            return (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                Json(json!({
+                    "error": format!(
+                        "Solve locked out: geometry inspection failed with {} error(s) and {} warning(s)",
+                        report.error_count(),
+                        report.warning_count()
+                    ),
+                    "report": report,
+                })),
+            )
+                .into_response();
+        }
+        Err(e) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "error": e.to_string() })),
+            )
+                .into_response();
+        }
+        Ok(_) => {}
+    }
+
     let (job_id, cancel) = state.create_job("solve");
     let id_clone = job_id.clone();
     let state_clone = state.clone();
@@ -374,13 +399,38 @@ async fn submit_solve_job(
         }
     });
 
-    (StatusCode::ACCEPTED, Json(JobSubmitted { job_id }))
+    (StatusCode::ACCEPTED, Json(JobSubmitted { job_id })).into_response()
 }
 
 async fn submit_sweep_job(
     State(state): State<AppState>,
     Json(req): Json<SweepJobRequest>,
-) -> (StatusCode, Json<JobSubmitted>) {
+) -> Response {
+    match lint_project(&req.project) {
+        Ok(report) if report.error_count() > 0 || report.warning_count() > 0 => {
+            return (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                Json(json!({
+                    "error": format!(
+                        "Sweep locked out: geometry inspection failed with {} error(s) and {} warning(s)",
+                        report.error_count(),
+                        report.warning_count()
+                    ),
+                    "report": report,
+                })),
+            )
+                .into_response();
+        }
+        Err(e) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "error": e.to_string() })),
+            )
+                .into_response();
+        }
+        Ok(_) => {}
+    }
+
     let (job_id, cancel) = state.create_job("sweep");
     let id_clone = job_id.clone();
     let state_clone = state.clone();
@@ -424,7 +474,7 @@ async fn submit_sweep_job(
         }
     });
 
-    (StatusCode::ACCEPTED, Json(JobSubmitted { job_id }))
+    (StatusCode::ACCEPTED, Json(JobSubmitted { job_id })).into_response()
 }
 
 async fn submit_optimize_job(

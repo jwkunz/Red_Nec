@@ -143,6 +143,51 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(25)).await;
         }
         assert!(completed, "solve job did not complete in time");
+
+        // Verify solve lock-out rejects a model with geometry lint warnings
+        let mut bad_proj = Project {
+            name: "Coarse Dipole".into(),
+            frequency: FrequencySpec {
+                start_mhz: 300.0,
+                step_mhz: 0.0,
+                count: 1,
+                multiplicative: false,
+            },
+            ..Project::default()
+        };
+        bad_proj.geometry.push(GeometryCommand::Wire {
+            tag: 1,
+            segments: 3,
+            start: ExprVec3::new(0.0, 0.0, "-0.25 * lambda"),
+            end: ExprVec3::new(0.0, 0.0, "0.25 * lambda"),
+            radius: ExprValue::expr("0.001 * lambda"),
+            length_ratio: None,
+            radius_ratio: None,
+        });
+        bad_proj.excitations.push(Excitation::VoltageSource {
+            tag: 1,
+            segment: 2,
+            voltage: num_complex::Complex64::new(1.0, 0.0),
+        });
+        let bad_body = serde_json::to_string(&SolveJobRequest {
+            project: bad_proj,
+            freq_mhz: Some(300.0),
+            include_far_field: false,
+            precision: rednec_solver::PrecisionMode::StrictF64,
+        })
+        .unwrap();
+        let bad_req = format!(
+            "POST /api/v1/jobs/solve HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            bad_body.len(),
+            bad_body
+        );
+        let mut s3 = tokio::net::TcpStream::connect(addr).await.unwrap();
+        s3.write_all(bad_req.as_bytes()).await.unwrap();
+        let mut r3 = String::new();
+        s3.read_to_string(&mut r3).await.unwrap();
+        assert!(r3.contains("422 Unprocessable Entity"), "got: {r3}");
+        assert!(r3.contains("Solve locked out"));
+
         let _ = (Body::empty(), Request::builder(), StatusCode::OK);
         server_handle.abort();
     }

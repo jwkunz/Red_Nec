@@ -19,3 +19,4 @@ redneck-server.workspace = true
 clap.workspace = true
 serde_json.workspace = true
 num-complex.workspace = true
+tokio.workspace = true

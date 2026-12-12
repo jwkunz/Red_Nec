@@ -1,6 +1,7 @@
 //! Headless CLI for Red_Neck: solve, sweep, validate, convert, and bench.
 
 use std::fs;
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
@@ -92,6 +93,12 @@ enum Commands {
         /// Number of repeated solves
         #[arg(short, long, default_value_t = 5)]
         iters: usize,
+    },
+    /// Start the local HTTP/WebSocket API and embedded web GUI server.
+    Serve {
+        /// Bind address (e.g. 127.0.0.1:8080 or 0.0.0.0:8080)
+        #[arg(short, long, default_value = "127.0.0.1:8080")]
+        bind: String,
     },
 }
 
@@ -300,6 +307,19 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                 "segments={segs} iters={count} avg_ms={per_iter_ms:.2} backend={} precision={} residual={:.2e}",
                 r.backend, r.precision, r.linear_residual
             );
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Serve { bind } => {
+            let addr: SocketAddr = bind
+                .parse()
+                .map_err(|e| format!("invalid bind address '{bind}': {e}"))?;
+            println!(
+                "Red_Neck v{} listening on http://{addr}",
+                redneck_core::VERSION
+            );
+            let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
+            rt.block_on(redneck_server::serve(addr))
+                .map_err(|e| e.to_string())?;
             Ok(ExitCode::SUCCESS)
         }
     }

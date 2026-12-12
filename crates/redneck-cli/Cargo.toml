@@ -16,3 +16,6 @@ redneck-core.workspace = true
 redneck-solver.workspace = true
 redneck-opt.workspace = true
 redneck-server.workspace = true
+clap.workspace = true
+serde_json.workspace = true
+num-complex.workspace = true

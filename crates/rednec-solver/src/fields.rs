@@ -87,6 +87,29 @@ pub struct SweepResult {
     pub points: Vec<SweepPoint>,
 }
 
+/// Single sample point inside an unlocked-parameter sweep.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ParameterSweepPoint {
+    pub param_value: f64,
+    pub frequency_mhz: f64,
+    pub feedpoint_impedance: Complex64,
+    pub gamma: Complex64,
+    pub swr: f64,
+    pub return_loss_db: f64,
+    pub radiation_efficiency: f64,
+    pub peak_gain_dbi: f64,
+    pub linear_residual: f64,
+}
+
+/// Result of sweeping an unlocked `Parameter` variable over `[start, end]`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ParameterSweepResult {
+    pub param_name: String,
+    pub frequency_mhz: f64,
+    pub z0_ohm: f64,
+    pub points: Vec<ParameterSweepPoint>,
+}
+
 impl SweepResult {
     pub fn to_export_rows(&self) -> Vec<SweepExportRow> {
         self.points
@@ -561,6 +584,77 @@ pub fn run_frequency_sweep(project: &Project, z0_ohm: f64) -> Result<SweepResult
         .collect();
 
     Ok(SweepResult {
+        z0_ohm,
+        points: points?,
+    })
+}
+
+/// Sweeps an unlocked `Parameter` variable across `[start, end]` in parallel using `rayon`.
+pub fn run_parameter_sweep(
+    project: &Project,
+    param_name: &str,
+    start: f64,
+    end: f64,
+    count: usize,
+    freq_mhz: f64,
+    z0_ohm: f64,
+) -> Result<ParameterSweepResult, SolverError> {
+    let Some(var) = project.parameters.get(param_name) else {
+        return Err(SolverError::InvalidConfig(format!(
+            "unknown parameter '{param_name}'"
+        )));
+    };
+    let Some((_, min_v, max_v)) = var.as_unlocked_parameter() else {
+        return Err(SolverError::InvalidConfig(format!(
+            "variable '{param_name}' is locked or not an adjustable parameter"
+        )));
+    };
+    if freq_mhz <= 0.0 || !freq_mhz.is_finite() {
+        return Err(SolverError::InvalidFrequency(freq_mhz));
+    }
+    let n = count.max(2);
+    let s = start.clamp(min_v, max_v);
+    let e = end.clamp(min_v, max_v);
+    let values: Vec<f64> = (0..n)
+        .map(|i| s + (e - s) * (i as f64) / ((n - 1) as f64))
+        .collect();
+
+    let theta_coarse: Vec<f64> = (0..=18).map(|i| (i * 10) as f64).collect();
+    let phi_coarse: Vec<f64> = (0..18).map(|i| (i * 20) as f64).collect();
+
+    let points: Result<Vec<ParameterSweepPoint>, SolverError> = values
+        .par_iter()
+        .map(|&val| {
+            let mut proj = project.clone();
+            if let Some(p) = proj.parameters.get_mut(param_name) {
+                p.set_numeric_value(val);
+            }
+            let soa = proj.compile_segments(freq_mhz)?;
+            let res = solve(&proj, freq_mhz)?;
+            let ff = compute_far_field(&soa, &res, &proj, &theta_coarse, &phi_coarse);
+            let z_in = res
+                .feedpoints
+                .first()
+                .map(|fp| fp.impedance)
+                .unwrap_or_else(|| Complex64::new(0.0, 0.0));
+            let gamma = reflection_coeff(z_in, z0_ohm);
+            Ok(ParameterSweepPoint {
+                param_value: val,
+                frequency_mhz: freq_mhz,
+                feedpoint_impedance: z_in,
+                gamma,
+                swr: swr_from_gamma(gamma),
+                return_loss_db: return_loss_db(gamma),
+                radiation_efficiency: ff.radiation_efficiency,
+                peak_gain_dbi: ff.peak_gain_dbi,
+                linear_residual: res.linear_residual,
+            })
+        })
+        .collect();
+
+    Ok(ParameterSweepResult {
+        param_name: param_name.to_string(),
+        frequency_mhz: freq_mhz,
         z0_ohm,
         points: points?,
     })

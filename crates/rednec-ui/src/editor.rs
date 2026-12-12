@@ -1,8 +1,8 @@
 //! Interactive 3D wire editor state, snapping modes, transform tools, and undo/redo command stack.
 
 use rednec_core::{
-    build_template, AntennaTemplate, Excitation, ExprValue, ExprVec3, GeometryCommand, GroundModel,
-    Load, Project, SegmentSoA, Vec3,
+    build_template, AntennaTemplate, Excitation, ExprVec3, GeometryCommand, GroundModel, Load,
+    Project, SegmentSoA, Variable, Vec3,
 };
 use serde::{Deserialize, Serialize};
 
@@ -43,7 +43,7 @@ pub enum EditorCommand {
     RemoveGeometry(usize),
     SetParameter {
         name: String,
-        value: ExprValue,
+        value: Variable,
     },
     RemoveParameter(String),
     AddExcitation(Excitation),
@@ -222,7 +222,7 @@ mod tests {
         let orig_len = ed.project.geometry.len();
         ed.apply(EditorCommand::SetParameter {
             name: "test_p".into(),
-            value: ExprValue::num(0.5),
+            value: Variable::parameter(0.5, 0.1, 1.0, false, Some("m"), Some("Test param")),
         });
         ed.apply_linear_array(10, 1, [0.5, 0.0, 0.0]);
         assert_eq!(ed.project.geometry.len(), orig_len + 1);

@@ -69,6 +69,14 @@ main {{ position: relative; background: #0a0909; overflow: hidden; }}
 .wire-item-main {{ flex: 1; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }}
 .wire-item-main:hover {{ color: var(--accent-crimson-hover); }}
 .wire-item-sub {{ display: block; font-size: 10px; color: var(--text-muted); }}
+.var-card {{ background: var(--bg-elevated); border: 1px solid var(--border-umber); border-radius: 5px; padding: 6px 8px; margin-bottom: 5px; font-size: 12px; }}
+.var-head {{ display: flex; justify-content: space-between; align-items: center; gap: 4px; }}
+.var-tag {{ font-size: 9px; font-weight: 700; text-transform: uppercase; padding: 1px 5px; border-radius: 3px; letter-spacing: 0.04em; }}
+.var-tag-constant {{ background: #3b271e; color: #f2e2c4; }}
+.var-tag-parameter {{ background: #8f0e0e; color: #f2e2c4; }}
+.var-tag-equation {{ background: #583828; color: #f0d0a0; }}
+.var-slider {{ width: 100%; margin: 4px 0 2px; accent-color: var(--accent-crimson); }}
+.var-desc {{ font-size: 10px; color: var(--text-muted); margin-top: 2px; }}
 .plot-box {{ background: var(--bg-primary); border: 1px solid var(--border-umber); border-radius: 6px; padding: 6px; margin-top: 6px; }}
 .plot-canvas {{ width: 100%; height: 170px; display: block; }}
 .solver-status-panel {{ grid-column: 1 / -1; background: var(--bg-surface); border-top: 1px solid var(--border-umber); padding: 10px 16px; display: grid; grid-template-columns: 1.5fr 1fr; gap: 20px; align-items: center; }}
@@ -206,7 +214,7 @@ footer {{ grid-column: 1 / -1; background: var(--bg-surface); border-top: 1px so
       <div class="row"><label style="font-size:12px;width:100%">Phase <input id="phase-slider" type="range" min="0" max="360" value="0" oninput="draw()"/></label></div>
     </section>
     <section class="panel-card" id="pane-variables">
-      <div class="panel-title">Variables</div>
+      <div class="panel-title"><span>Variables</span><button id="btn-add-variable" onclick="openVariableEditor(null)">+ Var</button></div>
       <div id="param-list"></div>
     </section>
     <section class="panel-card" id="pane-draw">
@@ -341,16 +349,31 @@ footer {{ grid-column: 1 / -1; background: var(--bg-surface); border-top: 1px so
   </div>
 </div>
 
-<!-- Frequency Sweep Modal -->
+<!-- Sweep Modal (Frequency or Unlocked Parameter) -->
 <div class="modal-backdrop" id="modal-sweep">
   <div class="modal">
-    <h2>Frequency Sweep</h2>
-    <label>Start Frequency (MHz)</label>
-    <input id="sw-start" type="number" step="0.1" style="width:100%"/>
-    <label>Step (MHz or Multiplier)</label>
-    <input id="sw-step" type="number" step="0.1" style="width:100%"/>
+    <h2>Sweep Configuration</h2>
+    <label>Sweep Mode</label>
+    <select id="sw-mode" style="width:100%" onchange="toggleSweepModeFields()">
+      <option value="frequency">Frequency Sweep (MHz)</option>
+      <option value="parameter">Unlocked Parameter Sweep</option>
+    </select>
+    <div id="sw-freq-fields">
+      <label>Start Frequency (MHz)</label>
+      <input id="sw-start" type="number" step="0.1" style="width:100%"/>
+      <label>Step (MHz or Multiplier)</label>
+      <input id="sw-step" type="number" step="0.1" style="width:100%"/>
+    </div>
+    <div id="sw-param-fields" style="display:none">
+      <label>Unlocked Parameter</label>
+      <select id="sw-param-name" style="width:100%" onchange="syncSweepParamBounds()"></select>
+      <div class="row">
+        <div style="flex:1"><label>Start</label><input id="sw-pstart" type="number" step="0.001"/></div>
+        <div style="flex:1"><label>End</label><input id="sw-pend" type="number" step="0.001"/></div>
+      </div>
+    </div>
     <label>Point Count</label>
-    <input id="sw-count" type="number" min="1" max="500" style="width:100%"/>
+    <input id="sw-count" type="number" min="2" max="500" style="width:100%"/>
     <label>Reference Impedance Z0 (&Omega;)</label>
     <input id="sw-z0" type="number" step="1" value="50" style="width:100%"/>
     <div class="modal-actions">
@@ -363,20 +386,15 @@ footer {{ grid-column: 1 / -1; background: var(--bg-surface); border-top: 1px so
 <!-- Optimize Modal -->
 <div class="modal-backdrop" id="modal-optimize">
   <div class="modal">
-    <h2>Antenna Optimizer</h2>
+    <h2>Antenna Optimizer (Unlocked Parameters)</h2>
     <label>Algorithm</label>
     <select id="opt-alg" style="width:100%">
       <option value="nelder_mead">Nelder-Mead Simplex (Local)</option>
       <option value="differential_evolution">Differential Evolution (Global)</option>
       <option value="pso">Particle Swarm Optimization (PSO)</option>
     </select>
-    <label>Parameter Name</label>
-    <select id="opt-param" style="width:100%"></select>
-    <div class="row">
-      <div style="flex:1"><label>Min</label><input id="opt-min" type="number" step="0.001"/></div>
-      <div style="flex:1"><label>Initial</label><input id="opt-init" type="number" step="0.001"/></div>
-      <div style="flex:1"><label>Max</label><input id="opt-max" type="number" step="0.001"/></div>
-    </div>
+    <label>Unlocked Parameters to Optimize</label>
+    <div id="opt-unlocked-list" style="max-height:130px;overflow-y:auto;background:var(--bg-primary);border:1px solid var(--border-umber);border-radius:6px;padding:6px;font-size:12px;"></div>
     <div class="row">
       <div style="flex:1"><label>Max Iterations</label><input id="opt-iters" type="number" value="15" min="1" max="500"/></div>
       <div style="flex:1"><label>Population</label><input id="opt-pop" type="number" value="8" min="4" max="128"/></div>
@@ -384,6 +402,26 @@ footer {{ grid-column: 1 / -1; background: var(--bg-surface); border-top: 1px so
     <div class="modal-actions">
       <button onclick="closeModals()">Cancel</button>
       <button class="primary" onclick="confirmRunOptimize()">Run Optimizer</button>
+    </div>
+  </div>
+</div>
+
+<!-- Variable Editor Modal -->
+<div class="modal-backdrop" id="modal-variable-editor">
+  <div class="modal">
+    <h2 id="var-modal-title">Add / Edit Variable</h2>
+    <div class="row">
+      <div style="flex:1"><label>Name</label><input id="var-name" placeholder="e.g. len_wl"/></div>
+      <div style="flex:1"><label>Type</label><select id="var-kind" onchange="renderVariableKindFields()"><option value="parameter">Parameter (Ranged)</option><option value="constant">Constant</option><option value="equation">Equation (JS)</option></select></div>
+    </div>
+    <div id="var-kind-fields"></div>
+    <div class="row">
+      <div style="flex:1"><label>Units (optional)</label><input id="var-units" placeholder="m, lambda, deg, MHz"/></div>
+      <div style="flex:2"><label>Description (optional)</label><input id="var-desc" placeholder="Engineering description"/></div>
+    </div>
+    <div class="modal-actions">
+      <button onclick="closeModals()">Cancel</button>
+      <button class="primary" onclick="saveVariableEditor()">Save Variable</button>
     </div>
   </div>
 </div>
@@ -453,6 +491,7 @@ let currentProjectId = null;
 let inspectPassed = false;
 let editingElementIdx = -1;
 let editingExcitationIdx = -1;
+let editingVariableName = null;
 let paneVisibility = {{
   freq: true, overlay: true, variables: true, draw: true, elements: true, excitations: true,
   viewport: true,
@@ -465,7 +504,18 @@ function cx(v){{
   if(v && typeof v === 'object') return {{ re: Number(v.re) || 0, im: Number(v.im) || 0 }};
   return {{ re: 0, im: 0 }};
 }}
+function normalizeVariable(v){{
+  if(v && typeof v === 'object' && v.kind) return v;
+  if(typeof v === 'number') return {{ kind: 'constant', value: v }};
+  if(typeof v === 'string') return {{ kind: 'equation', expr: v }};
+  return {{ kind: 'constant', value: 0 }};
+}}
 function normalizeProject(p){{
+  if(p && p.parameters && typeof p.parameters === 'object'){{
+    for(const [k, v] of Object.entries(p.parameters)){{
+      p.parameters[k] = normalizeVariable(v);
+    }}
+  }}
   if(p && Array.isArray(p.excitations)){{
     p.excitations.forEach(ex => {{
       if((ex.type === 'voltage_source' || ex.type === 'current_slope_source') && ex.voltage && !Array.isArray(ex.voltage)){{
@@ -476,11 +526,51 @@ function normalizeProject(p){{
   }}
   return p;
 }}
+function getUnlockedParameters(){{
+  const out = [];
+  for(const [name, raw] of Object.entries(currentProject.parameters || {{}})){{
+    const v = normalizeVariable(raw);
+    if(v.kind === 'parameter' && !v.locked){{
+      out.push({{ name, value: Number(v.value) || 0, min: Number(v.min) || 0, max: Number(v.max) || 1, units: v.units || '' }});
+    }}
+  }}
+  return out;
+}}
+function evaluateVariablesLocal(){{
+  const f = Number(currentProject.frequency.start_mhz) || 300.0;
+  const wl = 299792458.0 / (f * 1e6);
+  const env = {{ pi: Math.PI, c: 299792458.0, freq_mhz: f, freq: f * 1e6, lambda: wl, wl }};
+  const helpers = {{ sin: Math.sin, cos: Math.cos, tan: Math.tan, asin: Math.asin, acos: Math.acos, atan: Math.atan, atan2: Math.atan2, sqrt: Math.sqrt, abs: Math.abs, ln: Math.log, log: Math.log, log10: Math.log10, exp: Math.exp, min: Math.min, max: Math.max, pow: Math.pow, rad: x => x * Math.PI / 180, deg: x => x * 180 / Math.PI }};
+  const vars = currentProject.parameters || {{}};
+  for(const [k, raw] of Object.entries(vars)){{
+    const v = normalizeVariable(raw);
+    if(v.kind === 'constant' || v.kind === 'parameter') env[k] = Number(v.value) || 0;
+  }}
+  for(let pass = 0; pass < 6; pass++){{
+    for(const [k, raw] of Object.entries(vars)){{
+      const v = normalizeVariable(raw);
+      if(v.kind !== 'equation') continue;
+      try {{
+        const keys = [...Object.keys(helpers), ...Object.keys(env)];
+        const vals = [...Object.values(helpers), ...Object.values(env)];
+        const fn = new Function(...keys, `return (${{v.expr}});`);
+        const res = Number(fn(...vals));
+        if(Number.isFinite(res)) env[k] = res;
+      }} catch {{ }}
+    }}
+  }}
+  return env;
+}}
 let currentProject = {{
   schema_version: 1, name: 'Half-Wave Dipole',
   frequency: {{ start_mhz: 300.0, step_mhz: 5.0, count: 5, multiplicative: false }},
-  parameters: {{ half_len: '0.2375 * lambda' }},
-  geometry: [{{ type: 'wire', tag: 1, segments: 21, start: {{x:0,y:0,z:'-half_len'}}, end: {{x:0,y:0,z:'half_len'}}, radius: 0.001 }}],
+  parameters: {{
+    len_wl: {{ kind: 'parameter', value: 0.475, min: 0.35, max: 0.60, locked: false, units: 'lambda', description: 'Total dipole electrical length' }},
+    wire_rad_wl: {{ kind: 'constant', value: 0.001, units: 'lambda', description: 'Conductor radius ratio' }},
+    half_len: {{ kind: 'equation', expr: 'len_wl * lambda / 2', units: 'm', description: 'Half dipole physical length' }},
+    wire_rad: {{ kind: 'equation', expr: 'wire_rad_wl * lambda', units: 'm', description: 'Conductor physical radius' }}
+  }},
+  geometry: [{{ type: 'wire', tag: 1, segments: 21, start: {{x:0,y:0,z:'-half_len'}}, end: {{x:0,y:0,z:'half_len'}}, radius: 'wire_rad' }}],
   excitations: [{{ type: 'voltage_source', tag: 1, segment: 11, voltage: [1.0, 0.0] }}],
   loads: [], sheaths: [], patches: [], meshes: [], transmission_lines: [], networks: [], ground: {{ type: 'free_space' }}, extended_kernel: false
 }};
@@ -670,44 +760,81 @@ function savePreferences(){{
   logMessage('info', 'Preferences updated');
 }}
 
+function toggleSweepModeFields(){{
+  const mode = document.getElementById('sw-mode').value;
+  document.getElementById('sw-freq-fields').style.display = mode === 'frequency' ? '' : 'none';
+  document.getElementById('sw-param-fields').style.display = mode === 'parameter' ? '' : 'none';
+}}
+function syncSweepParamBounds(){{
+  const name = document.getElementById('sw-param-name').value;
+  const v = currentProject.parameters && currentProject.parameters[name];
+  if(v && v.kind === 'parameter'){{
+    document.getElementById('sw-pstart').value = v.min;
+    document.getElementById('sw-pend').value = v.max;
+  }}
+}}
 function openSweepModal(){{
   syncFreq();
   document.getElementById('sw-start').value = currentProject.frequency.start_mhz;
   document.getElementById('sw-step').value = currentProject.frequency.step_mhz;
-  document.getElementById('sw-count').value = currentProject.frequency.count;
+  document.getElementById('sw-count').value = Math.max(2, currentProject.frequency.count);
   document.getElementById('sw-z0').value = prefs.z0;
+  const sel = document.getElementById('sw-param-name'); sel.innerHTML = '';
+  const unlocked = getUnlockedParameters();
+  if(!unlocked.length){{
+    const o = document.createElement('option'); o.value = ''; o.textContent = '(No unlocked parameters)'; sel.appendChild(o);
+  }} else {{
+    unlocked.forEach(p => {{ const o = document.createElement('option'); o.value = p.name; o.textContent = `${{p.name}} [${{p.min}} .. ${{p.max}}]${{p.units ? ' ' + p.units : ''}}`; sel.appendChild(o); }});
+    syncSweepParamBounds();
+  }}
+  toggleSweepModeFields();
   openModal('modal-sweep');
 }}
 async function confirmRunSweep(){{
-  currentProject.frequency.start_mhz = Number(document.getElementById('sw-start').value) || 300.0;
-  currentProject.frequency.step_mhz = Number(document.getElementById('sw-step').value) || 5.0;
-  currentProject.frequency.count = Math.max(1, Number(document.getElementById('sw-count').value) || 5);
+  const mode = document.getElementById('sw-mode').value;
+  const count = Math.max(2, Number(document.getElementById('sw-count').value) || 5);
   const z0 = Math.max(1, Number(document.getElementById('sw-z0').value) || prefs.z0);
-  renderInspector(); closeModals();
-  await runSweep(z0);
+  if(mode === 'parameter'){{
+    const name = document.getElementById('sw-param-name').value;
+    if(!name){{ closeModals(); logMessage('warn', 'Unlock a parameter variable first to run a parameter sweep'); return; }}
+    const start = Number(document.getElementById('sw-pstart').value);
+    const end = Number(document.getElementById('sw-pend').value);
+    closeModals();
+    await runParameterSweep(name, start, end, count, z0);
+  }} else {{
+    currentProject.frequency.start_mhz = Number(document.getElementById('sw-start').value) || 300.0;
+    currentProject.frequency.step_mhz = Number(document.getElementById('sw-step').value) || 5.0;
+    currentProject.frequency.count = count;
+    renderInspector(); closeModals();
+    await runSweep(z0);
+  }}
 }}
 
 function openOptimizeModal(){{
-  const sel = document.getElementById('opt-param'); sel.innerHTML = '';
-  const entries = Object.entries(currentProject.parameters || {{}});
-  entries.forEach(([k, v]) => {{ const o = document.createElement('option'); o.value = k; o.textContent = `${{k}} (${{v}})`; sel.appendChild(o); }});
-  const firstVal = entries.length ? (Number(entries[0][1]) || 0.2375) : 0.2375;
-  document.getElementById('opt-init').value = firstVal;
-  document.getElementById('opt-min').value = (firstVal * 0.7).toFixed(4);
-  document.getElementById('opt-max').value = (firstVal * 1.3).toFixed(4);
+  const box = document.getElementById('opt-unlocked-list'); box.innerHTML = '';
+  const unlocked = getUnlockedParameters();
+  if(!unlocked.length){{
+    box.innerHTML = '<div style="color:var(--text-muted);padding:4px;">No unlocked Parameter variables available. Unlock a parameter in the Variables panel first.</div>';
+  }} else {{
+    unlocked.forEach(p => {{
+      const row = document.createElement('label');
+      row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;padding:3px 2px;margin:0;cursor:pointer;';
+      row.innerHTML = `<span><input type="checkbox" class="opt-param-chk" value="${{p.name}}" checked/> <strong>${{p.name}}</strong></span><span style="color:var(--text-muted);font-family:monospace">[${{p.min}} .. ${{p.max}}]${{p.units ? ' ' + p.units : ''}}</span>`;
+      box.appendChild(row);
+    }});
+  }}
   openModal('modal-optimize');
 }}
 async function confirmRunOptimize(){{
-  const k = document.getElementById('opt-param').value;
-  if(!k){{ closeModals(); document.getElementById('status-text').textContent = 'Add a parametric variable to optimize'; return; }}
+  const checked = Array.from(document.querySelectorAll('.opt-param-chk:checked')).map(el => el.value);
+  const unlockedMap = Object.fromEntries(getUnlockedParameters().map(p => [p.name, p]));
+  const bounds = checked.filter(n => unlockedMap[n]).map(n => ({{ name: n, min: unlockedMap[n].min, max: unlockedMap[n].max, initial: unlockedMap[n].value }}));
+  if(!bounds.length){{ closeModals(); logMessage('warn', 'Select at least one unlocked Parameter variable to optimize'); return; }}
   const alg = document.getElementById('opt-alg').value;
-  const minV = Number(document.getElementById('opt-min').value);
-  const initV = Number(document.getElementById('opt-init').value);
-  const maxV = Number(document.getElementById('opt-max').value);
   const iters = Math.max(1, Number(document.getElementById('opt-iters').value) || 15);
   const pop = Math.max(4, Number(document.getElementById('opt-pop').value) || 8);
   closeModals();
-  await runOptimize({{ algorithm: alg, bounds: [{{ name: k, min: minV, max: maxV, initial: initV }}], frequencies_mhz: [currentProject.frequency.start_mhz], max_iterations: iters, population_size: pop, seed: 42, precision: 'fast_f32' }});
+  await runOptimize({{ algorithm: alg, bounds, frequencies_mhz: [currentProject.frequency.start_mhz], max_iterations: iters, population_size: pop, seed: 42, precision: 'fast_f32' }});
 }}
 
 function updateSolveLockout(){{
@@ -850,8 +977,7 @@ function renderInspector(){{
   document.getElementById('freq-input').value = currentProject.frequency.start_mhz;
   document.getElementById('step-input').value = currentProject.frequency.step_mhz;
   document.getElementById('count-input').value = currentProject.frequency.count;
-  const pl = document.getElementById('param-list'); pl.innerHTML = '';
-  for(const [k,v] of Object.entries(currentProject.parameters || {{}})){{ const div = document.createElement('div'); div.className = 'row'; div.innerHTML = `<span style="min-width:85px;font-size:12px;color:var(--text-secondary)">${{k}}</span><input value="${{v}}" onchange="setParam('${{k}}', this.value)"/>`; pl.appendChild(div); }}
+  renderVariablesPanel();
   const wl = document.getElementById('wire-list'); wl.innerHTML = '';
   currentProject.geometry.forEach((g, idx) => {{
     const div = document.createElement('div'); div.className = 'wire-item';
@@ -1076,7 +1202,95 @@ function removeExcitation(idx){{
   renderExcitations(); draw();
   logMessage('info', `Removed excitation #${{idx + 1}}`);
 }}
-function setParam(k, v){{ pushUndo(); const n = Number(v); currentProject.parameters[k] = Number.isFinite(n) ? n : v; }}
+function renderVariablesPanel(){{
+  const pl = document.getElementById('param-list'); if(!pl) return;
+  pl.innerHTML = '';
+  const env = evaluateVariablesLocal();
+  const entries = Object.entries(currentProject.parameters || {{}});
+  if(!entries.length){{
+    pl.innerHTML = '<div style="font-size:12px;color:var(--text-muted);padding:4px 0;">No variables defined</div>';
+    return;
+  }}
+  for(const [k, raw] of entries){{
+    const v = normalizeVariable(raw);
+    currentProject.parameters[k] = v;
+    const card = document.createElement('div'); card.className = 'var-card';
+    const units = v.units ? ` <span style="color:var(--text-muted)">${{v.units}}</span>` : '';
+    const desc = v.description ? `<div class="var-desc">${{String(v.description).replace(/</g,'&lt;')}}</div>` : '';
+    const evalVal = Number.isFinite(env[k]) ? env[k].toPrecision(4) : '?';
+    if(v.kind === 'parameter'){{
+      const step = Math.max(1e-5, ((Number(v.max) - Number(v.min)) / 100) || 0.001);
+      const lockBtn = `<button style="padding:2px 6px;font-size:10px" onclick="toggleVariableLock('${{k}}')" title="${{v.locked ? 'Unlock for Sweep/Optimize' : 'Lock parameter'}}">${{v.locked ? 'Locked' : 'Free'}}</button>`;
+      card.innerHTML = `<div class="var-head"><span><span class="var-tag var-tag-parameter">PARAM</span> <strong>${{k}}</strong>${{units}}</span><span style="display:flex;gap:3px">${{lockBtn}}<button style="padding:2px 6px;font-size:10px" onclick="openVariableEditor('${{k}}')">Edit</button><button style="padding:2px 6px;font-size:10px" onclick="removeVariable('${{k}}')">x</button></span></div><input class="var-slider" type="range" min="${{v.min}}" max="${{v.max}}" step="${{step}}" value="${{v.value}}" ${{v.locked ? 'disabled' : ''}} oninput="setParameterSlider('${{k}}', this.value)"/><div class="row" style="margin:0;font-size:11px"><span style="color:var(--text-muted)">${{v.min}}</span><input type="number" step="${{step}}" value="${{v.value}}" style="padding:2px 6px;font-size:11px" ${{v.locked ? 'disabled' : ''}} onchange="setParameterValue('${{k}}', this.value)"/><span style="color:var(--text-muted)">${{v.max}}</span></div>${{desc}}`;
+    }} else if(v.kind === 'constant'){{
+      card.innerHTML = `<div class="var-head"><span><span class="var-tag var-tag-constant">CONST</span> <strong>${{k}}</strong>${{units}}</span><span style="display:flex;gap:3px"><button style="padding:2px 6px;font-size:10px" onclick="openVariableEditor('${{k}}')">Edit</button><button style="padding:2px 6px;font-size:10px" onclick="removeVariable('${{k}}')">x</button></span></div><div style="margin-top:4px;font-family:monospace;color:var(--text-secondary)">= ${{v.value}}</div>${{desc}}`;
+    }} else {{
+      card.innerHTML = `<div class="var-head"><span><span class="var-tag var-tag-equation">EQ</span> <strong>${{k}}</strong>${{units}}</span><span style="display:flex;gap:3px"><button style="padding:2px 6px;font-size:10px" onclick="openVariableEditor('${{k}}')">Edit</button><button style="padding:2px 6px;font-size:10px" onclick="removeVariable('${{k}}')">x</button></span></div><div style="margin-top:4px;font-family:monospace;font-size:11px;color:var(--text-secondary)">${{String(v.expr).replace(/</g,'&lt;')}} &rarr; <strong style="color:var(--text-primary)">${{evalVal}}</strong></div>${{desc}}`;
+    }}
+    pl.appendChild(card);
+  }}
+}}
+function toggleVariableLock(k){{
+  const v = currentProject.parameters[k]; if(!v || v.kind !== 'parameter') return;
+  pushUndo(); v.locked = !v.locked; renderVariablesPanel();
+  logMessage('info', `${{v.locked ? 'Locked' : 'Unlocked'}} parameter '${{k}}'`);
+}}
+function setParameterSlider(k, val){{
+  const v = currentProject.parameters[k]; if(!v || v.kind !== 'parameter' || v.locked) return;
+  v.value = Math.max(v.min, Math.min(v.max, Number(val) || 0));
+  invalidateInspect(); renderVariablesPanel(); draw();
+}}
+function setParameterValue(k, val){{
+  const v = currentProject.parameters[k]; if(!v || v.kind !== 'parameter' || v.locked) return;
+  pushUndo(); v.value = Math.max(v.min, Math.min(v.max, Number(val) || 0));
+  renderVariablesPanel(); draw();
+}}
+function removeVariable(k){{
+  pushUndo(); delete currentProject.parameters[k]; renderVariablesPanel(); draw();
+  logMessage('info', `Removed variable '${{k}}'`);
+}}
+function openVariableEditor(name){{
+  editingVariableName = name;
+  const existing = name && currentProject.parameters[name] ? normalizeVariable(currentProject.parameters[name]) : null;
+  document.getElementById('var-modal-title').textContent = existing ? `Edit Variable '${{name}}'` : 'Add Variable';
+  document.getElementById('var-name').value = name || '';
+  document.getElementById('var-name').disabled = !!existing;
+  document.getElementById('var-kind').value = existing ? existing.kind : 'parameter';
+  document.getElementById('var-units').value = (existing && existing.units) || '';
+  document.getElementById('var-desc').value = (existing && existing.description) || '';
+  renderVariableKindFields(existing);
+  openModal('modal-variable-editor');
+}}
+function renderVariableKindFields(existing){{
+  const kind = document.getElementById('var-kind').value;
+  const v = existing || (editingVariableName && currentProject.parameters[editingVariableName]) || {{}};
+  const box = document.getElementById('var-kind-fields');
+  if(kind === 'constant'){{
+    box.innerHTML = `<label>Value</label><input id="var-val" type="number" step="any" style="width:100%" value="${{v.value ?? 0}}"/>`;
+  }} else if(kind === 'parameter'){{
+    box.innerHTML = `<div class="row"><div style="flex:1"><label>Min</label><input id="var-min" type="number" step="any" value="${{v.min ?? 0}}"/></div><div style="flex:1"><label>Value</label><input id="var-val" type="number" step="any" value="${{v.value ?? 0.5}}"/></div><div style="flex:1"><label>Max</label><input id="var-max" type="number" step="any" value="${{v.max ?? 1}}"/></div></div><label style="display:flex;align-items:center;gap:6px;margin-top:6px;"><input id="var-locked" type="checkbox" ${{v.locked ? 'checked' : ''}}/> Lock parameter (exclude from Sweep &amp; Optimize)</label>`;
+  }} else {{
+    box.innerHTML = `<label>JavaScript Equation (uses other variables, Math.*, lambda, freq_mhz)</label><input id="var-expr" style="width:100%;font-family:monospace" value="${{String(v.expr ?? '0.25 * lambda').replace(/"/g,'&quot;')}}"/>`;
+  }}
+}}
+function saveVariableEditor(){{
+  const name = (editingVariableName || document.getElementById('var-name').value || '').trim();
+  if(!name || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)){{ logMessage('warn', 'Variable name must be a valid identifier'); return; }}
+  const kind = document.getElementById('var-kind').value;
+  const units = document.getElementById('var-units').value.trim() || null;
+  const description = document.getElementById('var-desc').value.trim() || null;
+  let v;
+  if(kind === 'constant'){{ v = {{ kind: 'constant', value: Number(document.getElementById('var-val').value) || 0 }}; }}
+  else if(kind === 'parameter'){{ const min = Number(document.getElementById('var-min').value) || 0, max = Number(document.getElementById('var-max').value) || 1, lo = Math.min(min, max), hi = Math.max(min, max), val = Math.max(lo, Math.min(hi, Number(document.getElementById('var-val').value) || lo)); v = {{ kind: 'parameter', value: val, min: lo, max: hi, locked: document.getElementById('var-locked').checked }}; }}
+  else {{ v = {{ kind: 'equation', expr: document.getElementById('var-expr').value.trim() || '0' }}; }}
+  if(units) v.units = units;
+  if(description) v.description = description;
+  pushUndo();
+  if(!currentProject.parameters) currentProject.parameters = {{}};
+  currentProject.parameters[name] = v;
+  closeModals(); renderVariablesPanel(); draw();
+  logMessage('info', `Saved ${{kind}} variable '${{name}}'`);
+}}
 function removeGeom(idx){{ pushUndo(); currentProject.geometry.splice(idx, 1); renderInspector(); draw(); logMessage('info', `Removed element #${{idx + 1}}`); }}
 function addWire(){{
   pushUndo(); const tag = currentProject.geometry.length + 1;
@@ -1255,18 +1469,33 @@ async function runSweep(z0Override){{
   if(jr && jr.status === 'completed'){{ lastSweep = jr.output.result; drawSmith(); logMessage('ok', `Sweep complete (${{lastSweep.points.length}} pts)`); }}
   else if(jr && jr.status === 'failed'){{ logMessage('error', `Sweep failed: ${{jr.error || 'unknown error'}}`); }}
 }}
+async function runParameterSweep(paramName, start, end, count, z0Override){{
+  if(!inspectPassed){{ logMessage('warn', 'Parameter sweep locked out: run Inspect with 0 warnings/errors first'); return; }}
+  syncFreq(); logMessage('info', `Sweeping parameter ${{paramName}} (${{count}} pts)...`);
+  const z0 = z0Override || prefs.z0 || 50.0;
+  const resp = await fetch('/api/v1/jobs/param-sweep', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify({{ project: currentProject, param_name: paramName, start, end, count, freq_mhz: currentProject.frequency.start_mhz, z0_ohm: z0 }}) }});
+  if(!resp.ok){{
+    const errData = await resp.json().catch(() => ({{ error: resp.statusText }}));
+    logMessage('error', errData.error || 'Parameter sweep rejected by server');
+    return;
+  }}
+  const {{ job_id }} = await resp.json();
+  const jr = await pollJob(job_id);
+  if(jr && jr.status === 'completed'){{ lastSweep = jr.output.result; drawSmith(); const best = lastSweep.points.reduce((a, b) => a.swr < b.swr ? a : b); logMessage('ok', `Parameter sweep complete (${{lastSweep.points.length}} pts, min SWR ${{best.swr.toFixed(2)}} at ${{paramName}}=${{best.param_value.toFixed(4)}})`); }}
+  else if(jr && jr.status === 'failed'){{ logMessage('error', `Parameter sweep failed: ${{jr.error || 'unknown error'}}`); }}
+}}
 async function runOptimize(configOverride){{
   let config = configOverride;
   if(!config){{
-    const keys = Object.keys(currentProject.parameters || {{}});
-    if(!keys.length){{ logMessage('warn', 'Add a numeric variable to optimize'); return; }}
-    const k = keys[0]; const curVal = Number(currentProject.parameters[k]) || 0.2375;
-    config = {{ algorithm: 'nelder_mead', bounds: [{{ name: k, min: curVal * 0.7, max: curVal * 1.3, initial: curVal }}], frequencies_mhz: [currentProject.frequency.start_mhz], max_iterations: 15, population_size: 8, seed: 42, precision: 'fast_f32' }};
+    const unlocked = getUnlockedParameters();
+    if(!unlocked.length){{ logMessage('warn', 'Unlock at least one Parameter variable to optimize'); return; }}
+    const bounds = unlocked.map(p => ({{ name: p.name, min: p.min, max: p.max, initial: p.value }}));
+    config = {{ algorithm: 'nelder_mead', bounds, frequencies_mhz: [currentProject.frequency.start_mhz], max_iterations: 15, population_size: 8, seed: 42, precision: 'fast_f32' }};
   }}
-  syncFreq(); logMessage('info', `Optimizing ${{config.bounds[0].name}} (${{config.algorithm}})...`);
+  syncFreq(); logMessage('info', `Optimizing ${{config.bounds.map(b => b.name).join(', ')}} (${{config.algorithm}})...`);
   const {{ job_id }} = await (await fetch('/api/v1/jobs/optimize', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify({{ project: currentProject, config }}) }})).json();
   const jr = await pollJob(job_id);
-  if(jr && jr.status === 'completed'){{ const res = jr.output.result; const k = config.bounds[0].name; currentProject = res.best_project; renderInspector(); draw(); logMessage('ok', `Optimized ${{k}}=${{res.best_params[k].toFixed(4)}} (SWR ${{res.best_swr.toFixed(2)}})`); }}
+  if(jr && jr.status === 'completed'){{ const res = jr.output.result; currentProject = normalizeProject(res.best_project); renderInspector(); draw(); const summary = Object.entries(res.best_params).map(([k, v]) => `${{k}}=${{Number(v).toFixed(4)}}`).join(', '); logMessage('ok', `Optimized ${{summary}} (SWR ${{res.best_swr.toFixed(2)}})`); }}
   else if(jr && jr.status === 'failed'){{ logMessage('error', `Optimize failed: ${{jr.error || 'unknown error'}}`); }}
 }}
 async function toggleNearField(){{

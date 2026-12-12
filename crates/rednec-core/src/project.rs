@@ -6,7 +6,7 @@ use num_complex::Complex64;
 use serde::{Deserialize, Serialize};
 
 use crate::error::CoreError;
-use crate::expr::{EvalContext, ExprValue};
+use crate::expr::{EvalContext, Variable};
 use crate::geometry::{compile_geometry, GeometryCommand, SegmentSoA};
 use crate::mesh::{SurfacePatch, TriMesh};
 
@@ -199,8 +199,8 @@ pub struct Project {
     pub comments: Vec<String>,
     #[serde(default)]
     pub frequency: FrequencySpec,
-    #[serde(default)]
-    pub parameters: BTreeMap<String, ExprValue>,
+    #[serde(default, alias = "variables")]
+    pub parameters: BTreeMap<String, Variable>,
     #[serde(default)]
     pub geometry: Vec<GeometryCommand>,
     #[serde(default)]
@@ -247,10 +247,34 @@ impl Default for Project {
 }
 
 impl Project {
-    /// Evaluates parameters and compiles geometry into a `SegmentSoA` at `freq_mhz`.
+    /// Evaluates all typed variables and returns their resolved scalar values at `freq_mhz`.
+    pub fn evaluate_variables(&self, freq_mhz: f64) -> Result<BTreeMap<String, f64>, CoreError> {
+        let mut ctx = EvalContext::with_frequency_mhz(freq_mhz);
+        ctx.resolve_variables(&self.parameters)?;
+        let mut out = BTreeMap::new();
+        for name in self.parameters.keys() {
+            if let Some(&v) = ctx.vars.get(name) {
+                out.insert(name.clone(), v);
+            }
+        }
+        Ok(out)
+    }
+
+    /// Returns all unlocked [`VariableKind::Parameter`] entries as `(name, value, min, max)`.
+    pub fn unlocked_parameters(&self) -> Vec<(String, f64, f64, f64)> {
+        self.parameters
+            .iter()
+            .filter_map(|(k, v)| {
+                v.as_unlocked_parameter()
+                    .map(|(val, min, max)| (k.clone(), val, min, max))
+            })
+            .collect()
+    }
+
+    /// Evaluates variables and compiles geometry into a `SegmentSoA` at `freq_mhz`.
     pub fn compile_segments(&self, freq_mhz: f64) -> Result<SegmentSoA, CoreError> {
         let mut ctx = EvalContext::with_frequency_mhz(freq_mhz);
-        ctx.resolve_parameters(&self.parameters)?;
+        ctx.resolve_variables(&self.parameters)?;
         compile_geometry(&self.geometry, &ctx.vars)
     }
 
@@ -275,6 +299,7 @@ impl Project {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::expr::ExprValue;
     use crate::geometry::ExprVec3;
 
     #[test]
@@ -289,8 +314,10 @@ mod tests {
             },
             ..Project::default()
         };
-        proj.parameters
-            .insert("half_len".into(), ExprValue::expr("0.2375 * lambda"));
+        proj.parameters.insert(
+            "half_len".into(),
+            Variable::equation("0.2375 * lambda", Some("m"), Some("Dipole half length")),
+        );
         proj.geometry.push(GeometryCommand::Wire {
             tag: 1,
             segments: 11,

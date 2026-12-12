@@ -3,7 +3,7 @@
 use num_complex::Complex64;
 
 use crate::error::CoreError;
-use crate::expr::ExprValue;
+use crate::expr::{ExprValue, Variable};
 use crate::geometry::{ExprVec3, GeometryCommand, Vec3};
 use crate::mesh::SurfacePatch;
 use crate::project::{
@@ -525,7 +525,7 @@ pub fn export_nec(project: &Project) -> String {
     out.push_str("CE\n");
 
     for (name, val) in &project.parameters {
-        out.push_str(&format!("SY {name}={}\n", format_expr(val)));
+        out.push_str(&format!("SY {name}={}\n", val.to_sy_expr()));
     }
 
     for cmd in &project.geometry {
@@ -929,7 +929,7 @@ fn parse_sy_card(rest: &str, line_no: usize, project: &mut Project) -> Result<()
         }
         project
             .parameters
-            .insert(name.to_string(), parse_expr_val(expr));
+            .insert(name.to_string(), Variable::from(parse_expr_val(expr)));
     }
     Ok(())
 }

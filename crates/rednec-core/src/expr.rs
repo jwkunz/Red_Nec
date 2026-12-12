@@ -1,8 +1,9 @@
-//! Parametric mathematical expression parser and dependency-resolving evaluator.
+//! Parametric mathematical expression parser, typed variables (Constant, Parameter, Equation),
+//! and dependency-resolving evaluator with JavaScript expression semantics.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::error::CoreError;
 
@@ -46,17 +47,209 @@ impl From<&str> for ExprValue {
     }
 }
 
-/// Evaluated parameter environment including built-in physics constants.
+/// Discriminated variable variant: immutable Constant, ranged/lockable Parameter, or JS Equation.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum VariableKind {
+    /// Fixed scalar constant.
+    Constant { value: f64 },
+    /// Adjustable parameter over `[min, max]` that can be locked/unlocked for sweeps & optimization.
+    Parameter {
+        value: f64,
+        min: f64,
+        max: f64,
+        #[serde(default)]
+        locked: bool,
+    },
+    /// Derived variable defined by a JavaScript-semantic expression string.
+    Equation { expr: String },
+}
+
+/// Typed project variable with optional engineering units and description.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Variable {
+    pub kind: VariableKind,
+    pub units: Option<String>,
+    pub description: Option<String>,
+}
+
+#[derive(Serialize)]
+struct VariableOut<'a> {
+    #[serde(flatten)]
+    kind: &'a VariableKind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    units: &'a Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    description: &'a Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum VariableIn {
+    Typed {
+        #[serde(flatten)]
+        kind: VariableKind,
+        #[serde(default)]
+        units: Option<String>,
+        #[serde(default)]
+        description: Option<String>,
+    },
+    LegacyNumber(f64),
+    LegacyExpr(String),
+}
+
+impl Serialize for Variable {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        VariableOut {
+            kind: &self.kind,
+            units: &self.units,
+            description: &self.description,
+        }
+        .serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for Variable {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        match VariableIn::deserialize(deserializer)? {
+            VariableIn::Typed {
+                kind,
+                units,
+                description,
+            } => Ok(Self {
+                kind,
+                units,
+                description,
+            }),
+            VariableIn::LegacyNumber(value) => Ok(Self::constant(value, None, None)),
+            VariableIn::LegacyExpr(expr) => Ok(Self::equation(expr, None, None)),
+        }
+    }
+}
+
+impl Variable {
+    pub fn constant(value: f64, units: Option<&str>, description: Option<&str>) -> Self {
+        Self {
+            kind: VariableKind::Constant { value },
+            units: units.map(str::to_string),
+            description: description.map(str::to_string),
+        }
+    }
+
+    pub fn parameter(
+        value: f64,
+        min: f64,
+        max: f64,
+        locked: bool,
+        units: Option<&str>,
+        description: Option<&str>,
+    ) -> Self {
+        let (lo, hi) = if min <= max { (min, max) } else { (max, min) };
+        Self {
+            kind: VariableKind::Parameter {
+                value: value.clamp(lo, hi),
+                min: lo,
+                max: hi,
+                locked,
+            },
+            units: units.map(str::to_string),
+            description: description.map(str::to_string),
+        }
+    }
+
+    pub fn equation(
+        expr: impl Into<String>,
+        units: Option<&str>,
+        description: Option<&str>,
+    ) -> Self {
+        Self {
+            kind: VariableKind::Equation { expr: expr.into() },
+            units: units.map(str::to_string),
+            description: description.map(str::to_string),
+        }
+    }
+
+    /// Returns `Some((value, min, max))` if this variable is an unlocked `Parameter`.
+    pub fn as_unlocked_parameter(&self) -> Option<(f64, f64, f64)> {
+        match self.kind {
+            VariableKind::Parameter {
+                value,
+                min,
+                max,
+                locked: false,
+            } => Some((value, min, max)),
+            _ => None,
+        }
+    }
+
+    pub fn is_unlocked_parameter(&self) -> bool {
+        self.as_unlocked_parameter().is_some()
+    }
+
+    /// Updates the numeric value of a `Parameter` (clamped to `[min, max]`) or `Constant`.
+    pub fn set_numeric_value(&mut self, v: f64) {
+        match &mut self.kind {
+            VariableKind::Parameter {
+                value, min, max, ..
+            } => {
+                *value = v.clamp(*min, *max);
+            }
+            VariableKind::Constant { value } => {
+                *value = v;
+            }
+            VariableKind::Equation { .. } => {
+                self.kind = VariableKind::Constant { value: v };
+            }
+        }
+    }
+
+    /// Formats the variable as a NEC `SY` expression string.
+    pub fn to_sy_expr(&self) -> String {
+        match &self.kind {
+            VariableKind::Constant { value } | VariableKind::Parameter { value, .. } => {
+                if *value == 0.0 {
+                    "0".to_string()
+                } else {
+                    format!("{value}")
+                }
+            }
+            VariableKind::Equation { expr } => expr.clone(),
+        }
+    }
+}
+
+impl From<ExprValue> for Variable {
+    fn from(v: ExprValue) -> Self {
+        match v {
+            ExprValue::Number(n) => Self::constant(n, None, None),
+            ExprValue::Expr(s) => Self::equation(s, None, None),
+        }
+    }
+}
+
+impl From<f64> for Variable {
+    fn from(v: f64) -> Self {
+        Self::constant(v, None, None)
+    }
+}
+
+/// Evaluated parameter environment including built-in physics and JavaScript `Math` constants.
 #[derive(Debug, Clone, Default)]
 pub struct EvalContext {
     pub vars: HashMap<String, f64>,
 }
 
 impl EvalContext {
-    /// Creates a context seeded with `pi`, `c`, `freq_mhz`, `freq`, and `lambda`/`wl`.
+    /// Creates a context seeded with `pi`, `Math.PI`, `Math.E`, `Math.SQRT2`, `c`, `freq_mhz`, `freq`, and `lambda`/`wl`.
     pub fn with_frequency_mhz(freq_mhz: f64) -> Self {
         let mut vars = HashMap::new();
         vars.insert("pi".to_string(), std::f64::consts::PI);
+        vars.insert("Math.PI".to_string(), std::f64::consts::PI);
+        vars.insert("Math.E".to_string(), std::f64::consts::E);
+        vars.insert("Math.SQRT2".to_string(), std::f64::consts::SQRT_2);
+        vars.insert("Math.SQRT1_2".to_string(), std::f64::consts::FRAC_1_SQRT_2);
+        vars.insert("Math.LN2".to_string(), std::f64::consts::LN_2);
+        vars.insert("Math.LN10".to_string(), std::f64::consts::LN_10);
         vars.insert("c".to_string(), SPEED_OF_LIGHT);
         if freq_mhz > 0.0 {
             let freq_hz = freq_mhz * 1e6;
@@ -69,23 +262,35 @@ impl EvalContext {
         Self { vars }
     }
 
-    /// Evaluates a map of named symbolic parameters in topological dependency order.
-    pub fn resolve_parameters(
+    /// Evaluates a map of typed [`Variable`] definitions in topological dependency order.
+    pub fn resolve_variables(
         &mut self,
-        params: &BTreeMap<String, ExprValue>,
+        params: &BTreeMap<String, Variable>,
     ) -> Result<(), CoreError> {
         let mut visiting = HashSet::new();
         let mut visited = HashSet::new();
         for name in params.keys() {
-            self.resolve_one(name, params, &mut visiting, &mut visited)?;
+            self.resolve_one_var(name, params, &mut visiting, &mut visited)?;
         }
         Ok(())
     }
 
-    fn resolve_one(
+    /// Backward-compatible helper resolving legacy `ExprValue` parameter maps.
+    pub fn resolve_parameters(
+        &mut self,
+        params: &BTreeMap<String, ExprValue>,
+    ) -> Result<(), CoreError> {
+        let converted: BTreeMap<String, Variable> = params
+            .iter()
+            .map(|(k, v)| (k.clone(), Variable::from(v.clone())))
+            .collect();
+        self.resolve_variables(&converted)
+    }
+
+    fn resolve_one_var(
         &mut self,
         name: &str,
-        params: &BTreeMap<String, ExprValue>,
+        params: &BTreeMap<String, Variable>,
         visiting: &mut HashSet<String>,
         visited: &mut HashSet<String>,
     ) -> Result<f64, CoreError> {
@@ -96,19 +301,24 @@ impl EvalContext {
             return Err(CoreError::CyclicParameter(name.to_string()));
         }
         let val = match params.get(name) {
-            Some(ExprValue::Number(n)) => *n,
-            Some(ExprValue::Expr(expr)) => {
-                let tokens = tokenize(expr)?;
-                let ast = Parser::new(&tokens).parse()?;
-                let mut deps = Vec::new();
-                ast.collect_identifiers(&mut deps);
-                for dep in deps {
-                    if params.contains_key(&dep) && !visited.contains(&dep) {
-                        self.resolve_one(&dep, params, visiting, visited)?;
+            Some(var) => match &var.kind {
+                VariableKind::Constant { value } => *value,
+                VariableKind::Parameter {
+                    value, min, max, ..
+                } => value.clamp(*min, *max),
+                VariableKind::Equation { expr } => {
+                    let tokens = tokenize(expr)?;
+                    let ast = Parser::new(&tokens).parse()?;
+                    let mut deps = Vec::new();
+                    ast.collect_identifiers(&mut deps);
+                    for dep in deps {
+                        if params.contains_key(&dep) && !visited.contains(&dep) {
+                            self.resolve_one_var(&dep, params, visiting, visited)?;
+                        }
                     }
+                    ast.eval(&self.vars)?
                 }
-                ast.eval(&self.vars)?
-            }
+            },
             None => return Err(CoreError::UnknownParameter(name.to_string())),
         };
         visiting.remove(name);
@@ -118,7 +328,7 @@ impl EvalContext {
     }
 }
 
-/// Evaluates a single mathematical expression string against `vars`.
+/// Evaluates a single JavaScript-semantic mathematical expression string against `vars`.
 pub fn eval_expression(input: &str, vars: &HashMap<String, f64>) -> Result<f64, CoreError> {
     let tokens = tokenize(input)?;
     let ast = Parser::new(&tokens).parse()?;
@@ -132,11 +342,24 @@ enum Token {
     Plus,
     Minus,
     Star,
+    StarStar,
     Slash,
+    Percent,
     Caret,
     LParen,
     RParen,
     Comma,
+    Question,
+    Colon,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+    EqEq,
+    Ne,
+    AndAnd,
+    OrOr,
+    Bang,
 }
 
 fn tokenize(input: &str) -> Result<Vec<Token>, CoreError> {
@@ -159,11 +382,20 @@ fn tokenize(input: &str) -> Result<Vec<Token>, CoreError> {
                 i += 1;
             }
             '*' => {
-                tokens.push(Token::Star);
-                i += 1;
+                if i + 1 < chars.len() && chars[i + 1] == '*' {
+                    tokens.push(Token::StarStar);
+                    i += 2;
+                } else {
+                    tokens.push(Token::Star);
+                    i += 1;
+                }
             }
             '/' => {
                 tokens.push(Token::Slash);
+                i += 1;
+            }
+            '%' => {
+                tokens.push(Token::Percent);
                 i += 1;
             }
             '^' => {
@@ -181,6 +413,61 @@ fn tokenize(input: &str) -> Result<Vec<Token>, CoreError> {
             ',' => {
                 tokens.push(Token::Comma);
                 i += 1;
+            }
+            '?' => {
+                tokens.push(Token::Question);
+                i += 1;
+            }
+            ':' => {
+                tokens.push(Token::Colon);
+                i += 1;
+            }
+            '<' => {
+                if i + 1 < chars.len() && chars[i + 1] == '=' {
+                    tokens.push(Token::Le);
+                    i += 2;
+                } else {
+                    tokens.push(Token::Lt);
+                    i += 1;
+                }
+            }
+            '>' => {
+                if i + 1 < chars.len() && chars[i + 1] == '=' {
+                    tokens.push(Token::Ge);
+                    i += 2;
+                } else {
+                    tokens.push(Token::Gt);
+                    i += 1;
+                }
+            }
+            '=' if i + 1 < chars.len() && chars[i + 1] == '=' => {
+                if i + 2 < chars.len() && chars[i + 2] == '=' {
+                    i += 3;
+                } else {
+                    i += 2;
+                }
+                tokens.push(Token::EqEq);
+            }
+            '!' => {
+                if i + 1 < chars.len() && chars[i + 1] == '=' {
+                    if i + 2 < chars.len() && chars[i + 2] == '=' {
+                        i += 3;
+                    } else {
+                        i += 2;
+                    }
+                    tokens.push(Token::Ne);
+                } else {
+                    tokens.push(Token::Bang);
+                    i += 1;
+                }
+            }
+            '&' if i + 1 < chars.len() && chars[i + 1] == '&' => {
+                tokens.push(Token::AndAnd);
+                i += 2;
+            }
+            '|' if i + 1 < chars.len() && chars[i + 1] == '|' => {
+                tokens.push(Token::OrOr);
+                i += 2;
             }
             c if c.is_ascii_digit() || c == '.' => {
                 let start = i;
@@ -204,7 +491,9 @@ fn tokenize(input: &str) -> Result<Vec<Token>, CoreError> {
             }
             c if c.is_ascii_alphabetic() || c == '_' => {
                 let start = i;
-                while i < chars.len() && (chars[i].is_ascii_alphanumeric() || chars[i] == '_') {
+                while i < chars.len()
+                    && (chars[i].is_ascii_alphanumeric() || chars[i] == '_' || chars[i] == '.')
+                {
                     i += 1;
                 }
                 let ident: String = chars[start..i].iter().collect();
@@ -225,10 +514,16 @@ enum Expr {
     Num(f64),
     Var(String),
     Neg(Box<Expr>),
+    Not(Box<Expr>),
     BinOp {
         op: BinOp,
         lhs: Box<Expr>,
         rhs: Box<Expr>,
+    },
+    Ternary {
+        cond: Box<Expr>,
+        then_expr: Box<Expr>,
+        else_expr: Box<Expr>,
     },
     Call {
         name: String,
@@ -242,7 +537,16 @@ enum BinOp {
     Sub,
     Mul,
     Div,
+    Mod,
     Pow,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+    Eq,
+    Ne,
+    And,
+    Or,
 }
 
 impl Expr {
@@ -250,10 +554,19 @@ impl Expr {
         match self {
             Self::Num(_) => {}
             Self::Var(name) => out.push(name.clone()),
-            Self::Neg(inner) => inner.collect_identifiers(out),
+            Self::Neg(inner) | Self::Not(inner) => inner.collect_identifiers(out),
             Self::BinOp { lhs, rhs, .. } => {
                 lhs.collect_identifiers(out);
                 rhs.collect_identifiers(out);
+            }
+            Self::Ternary {
+                cond,
+                then_expr,
+                else_expr,
+            } => {
+                cond.collect_identifiers(out);
+                then_expr.collect_identifiers(out);
+                else_expr.collect_identifiers(out);
             }
             Self::Call { args, .. } => {
                 for arg in args {
@@ -266,12 +579,36 @@ impl Expr {
     fn eval(&self, vars: &HashMap<String, f64>) -> Result<f64, CoreError> {
         match self {
             Self::Num(v) => Ok(*v),
-            Self::Var(name) => vars
-                .get(name)
-                .copied()
-                .or_else(|| vars.get(&name.to_ascii_lowercase()).copied())
-                .ok_or_else(|| CoreError::UnknownParameter(name.clone())),
+            Self::Var(name) => {
+                if let Some(v) = vars.get(name).copied() {
+                    return Ok(v);
+                }
+                match name.as_str() {
+                    "Math.PI" | "PI" => return Ok(std::f64::consts::PI),
+                    "Math.E" => return Ok(std::f64::consts::E),
+                    "Math.SQRT2" => return Ok(std::f64::consts::SQRT_2),
+                    "Math.SQRT1_2" => return Ok(std::f64::consts::FRAC_1_SQRT_2),
+                    "Math.LN2" => return Ok(std::f64::consts::LN_2),
+                    "Math.LN10" => return Ok(std::f64::consts::LN_10),
+                    _ => {}
+                }
+                vars.get(&name.to_ascii_lowercase())
+                    .copied()
+                    .ok_or_else(|| CoreError::UnknownParameter(name.clone()))
+            }
             Self::Neg(inner) => Ok(-inner.eval(vars)?),
+            Self::Not(inner) => Ok(if inner.eval(vars)? == 0.0 { 1.0 } else { 0.0 }),
+            Self::Ternary {
+                cond,
+                then_expr,
+                else_expr,
+            } => {
+                if cond.eval(vars)? != 0.0 {
+                    then_expr.eval(vars)
+                } else {
+                    else_expr.eval(vars)
+                }
+            }
             Self::BinOp { op, lhs, rhs } => {
                 let l = lhs.eval(vars)?;
                 let r = rhs.eval(vars)?;
@@ -285,7 +622,21 @@ impl Expr {
                         }
                         l / r
                     }
+                    BinOp::Mod => {
+                        if r == 0.0 {
+                            return Err(CoreError::ExprEval("modulo by zero".to_string()));
+                        }
+                        l % r
+                    }
                     BinOp::Pow => l.powf(r),
+                    BinOp::Lt => f64::from(l < r),
+                    BinOp::Le => f64::from(l <= r),
+                    BinOp::Gt => f64::from(l > r),
+                    BinOp::Ge => f64::from(l >= r),
+                    BinOp::Eq => f64::from((l - r).abs() < 1e-12),
+                    BinOp::Ne => f64::from((l - r).abs() >= 1e-12),
+                    BinOp::And => f64::from(l != 0.0 && r != 0.0),
+                    BinOp::Or => f64::from(l != 0.0 || r != 0.0),
                 };
                 if !val.is_finite() {
                     return Err(CoreError::ExprEval("non-finite result".to_string()));
@@ -295,7 +646,8 @@ impl Expr {
             Self::Call { name, args } => {
                 let vals: Result<Vec<f64>, CoreError> = args.iter().map(|a| a.eval(vars)).collect();
                 let vals = vals?;
-                let lname = name.to_ascii_lowercase();
+                let stripped = name.strip_prefix("Math.").unwrap_or(name.as_str());
+                let lname = stripped.to_ascii_lowercase();
                 let res = match (lname.as_str(), vals.as_slice()) {
                     ("sin", [x]) => x.sin(),
                     ("cos", [x]) => x.cos(),
@@ -306,14 +658,33 @@ impl Expr {
                     ("atan2", [y, x]) => y.atan2(*x),
                     ("sqrt", [x]) => x.sqrt(),
                     ("abs", [x]) => x.abs(),
-                    ("ln", [x]) => x.ln(),
+                    ("ln" | "log", [x]) => x.ln(),
                     ("log10", [x]) => x.log10(),
+                    ("log2", [x]) => x.log2(),
                     ("exp", [x]) => x.exp(),
+                    ("floor", [x]) => x.floor(),
+                    ("ceil", [x]) => x.ceil(),
+                    ("round", [x]) => x.round(),
+                    ("trunc", [x]) => x.trunc(),
+                    ("sign", [x]) => {
+                        if *x > 0.0 {
+                            1.0
+                        } else if *x < 0.0 {
+                            -1.0
+                        } else {
+                            0.0
+                        }
+                    }
                     ("deg", [x]) => x.to_degrees(),
                     ("rad", [x]) => x.to_radians(),
-                    ("min", [a, b]) => a.min(*b),
-                    ("max", [a, b]) => a.max(*b),
+                    ("min", xs) if !xs.is_empty() => {
+                        xs.iter().copied().fold(f64::INFINITY, f64::min)
+                    }
+                    ("max", xs) if !xs.is_empty() => {
+                        xs.iter().copied().fold(f64::NEG_INFINITY, f64::max)
+                    }
                     ("pow", [a, b]) => a.powf(*b),
+                    ("hypot", [a, b]) => a.hypot(*b),
                     _ => {
                         return Err(CoreError::ExprEval(format!(
                             "unknown function '{name}' with {} argument(s)",
@@ -358,13 +729,85 @@ impl<'a> Parser<'a> {
         if self.tokens.is_empty() {
             return Err(CoreError::ExprParse("empty expression".to_string()));
         }
-        let expr = self.parse_add_sub()?;
+        let expr = self.parse_ternary()?;
         if let Some(tok) = self.peek() {
             return Err(CoreError::ExprParse(format!(
                 "unexpected trailing token {tok:?}"
             )));
         }
         Ok(expr)
+    }
+
+    fn parse_ternary(&mut self) -> Result<Expr, CoreError> {
+        let cond = self.parse_or()?;
+        if matches!(self.peek(), Some(Token::Question)) {
+            self.next();
+            let then_expr = self.parse_ternary()?;
+            if !matches!(self.next(), Some(Token::Colon)) {
+                return Err(CoreError::ExprParse(
+                    "expected ':' in ternary expression".to_string(),
+                ));
+            }
+            let else_expr = self.parse_ternary()?;
+            Ok(Expr::Ternary {
+                cond: Box::new(cond),
+                then_expr: Box::new(then_expr),
+                else_expr: Box::new(else_expr),
+            })
+        } else {
+            Ok(cond)
+        }
+    }
+
+    fn parse_or(&mut self) -> Result<Expr, CoreError> {
+        let mut lhs = self.parse_and()?;
+        while matches!(self.peek(), Some(Token::OrOr)) {
+            self.next();
+            let rhs = self.parse_and()?;
+            lhs = Expr::BinOp {
+                op: BinOp::Or,
+                lhs: Box::new(lhs),
+                rhs: Box::new(rhs),
+            };
+        }
+        Ok(lhs)
+    }
+
+    fn parse_and(&mut self) -> Result<Expr, CoreError> {
+        let mut lhs = self.parse_comparison()?;
+        while matches!(self.peek(), Some(Token::AndAnd)) {
+            self.next();
+            let rhs = self.parse_comparison()?;
+            lhs = Expr::BinOp {
+                op: BinOp::And,
+                lhs: Box::new(lhs),
+                rhs: Box::new(rhs),
+            };
+        }
+        Ok(lhs)
+    }
+
+    fn parse_comparison(&mut self) -> Result<Expr, CoreError> {
+        let mut lhs = self.parse_add_sub()?;
+        while let Some(tok) = self.peek() {
+            let op = match tok {
+                Token::Lt => BinOp::Lt,
+                Token::Le => BinOp::Le,
+                Token::Gt => BinOp::Gt,
+                Token::Ge => BinOp::Ge,
+                Token::EqEq => BinOp::Eq,
+                Token::Ne => BinOp::Ne,
+                _ => break,
+            };
+            self.next();
+            let rhs = self.parse_add_sub()?;
+            lhs = Expr::BinOp {
+                op,
+                lhs: Box::new(lhs),
+                rhs: Box::new(rhs),
+            };
+        }
+        Ok(lhs)
     }
 
     fn parse_add_sub(&mut self) -> Result<Expr, CoreError> {
@@ -392,6 +835,7 @@ impl<'a> Parser<'a> {
             let op = match tok {
                 Token::Star => BinOp::Mul,
                 Token::Slash => BinOp::Div,
+                Token::Percent => BinOp::Mod,
                 _ => break,
             };
             self.next();
@@ -407,7 +851,7 @@ impl<'a> Parser<'a> {
 
     fn parse_power(&mut self) -> Result<Expr, CoreError> {
         let lhs = self.parse_unary()?;
-        if matches!(self.peek(), Some(Token::Caret)) {
+        if matches!(self.peek(), Some(Token::Caret | Token::StarStar)) {
             self.next();
             let rhs = self.parse_power()?;
             Ok(Expr::BinOp {
@@ -430,6 +874,10 @@ impl<'a> Parser<'a> {
                 self.next();
                 Ok(Expr::Neg(Box::new(self.parse_unary()?)))
             }
+            Some(Token::Bang) => {
+                self.next();
+                Ok(Expr::Not(Box::new(self.parse_unary()?)))
+            }
             _ => self.parse_primary(),
         }
     }
@@ -443,7 +891,7 @@ impl<'a> Parser<'a> {
                     let mut args = Vec::new();
                     if !matches!(self.peek(), Some(Token::RParen)) {
                         loop {
-                            args.push(self.parse_add_sub()?);
+                            args.push(self.parse_ternary()?);
                             if matches!(self.peek(), Some(Token::Comma)) {
                                 self.next();
                             } else {
@@ -460,7 +908,7 @@ impl<'a> Parser<'a> {
                 }
             }
             Some(Token::LParen) => {
-                let inner = self.parse_add_sub()?;
+                let inner = self.parse_ternary()?;
                 if !matches!(self.next(), Some(Token::RParen)) {
                     return Err(CoreError::ExprParse("missing closing ')'".to_string()));
                 }
@@ -483,6 +931,55 @@ mod tests {
         let val = eval_expression("lambda / 2.0 * cos(0) + sin(rad(30))", &ctx.vars).unwrap();
         let expected = (SPEED_OF_LIGHT / 300e6) / 2.0 + 0.5;
         assert!((val - expected).abs() < 1e-12);
+    }
+
+    #[test]
+    fn evaluates_javascript_math_and_ternary_semantics() {
+        let ctx = EvalContext::with_frequency_mhz(300.0);
+        let val = eval_expression(
+            "Math.sqrt(3) / 2 * (2 ** 3) + (freq_mhz > 200 ? Math.PI : 0)",
+            &ctx.vars,
+        )
+        .unwrap();
+        let expected = 3.0_f64.sqrt() / 2.0 * 8.0 + std::f64::consts::PI;
+        assert!((val - expected).abs() < 1e-12);
+    }
+
+    #[test]
+    fn resolves_typed_variables_and_legacy_json() {
+        let mut vars = BTreeMap::new();
+        vars.insert(
+            "scale".into(),
+            Variable::parameter(
+                0.475,
+                0.4,
+                0.55,
+                false,
+                Some("lambda"),
+                Some("Dipole length"),
+            ),
+        );
+        vars.insert(
+            "wire_rad".into(),
+            Variable::constant(0.001, Some("m"), Some("Conductor radius")),
+        );
+        vars.insert(
+            "half_len".into(),
+            Variable::equation("scale * lambda / 2", Some("m"), Some("Half element length")),
+        );
+
+        let mut ctx = EvalContext::with_frequency_mhz(146.0);
+        ctx.resolve_variables(&vars).unwrap();
+        let expected = 0.475 * (SPEED_OF_LIGHT / 146e6) / 2.0;
+        assert!((ctx.vars["half_len"] - expected).abs() < 1e-12);
+        assert!(vars["scale"].is_unlocked_parameter());
+        assert!(!vars["wire_rad"].is_unlocked_parameter());
+
+        // Legacy JSON deserialization compatibility
+        let legacy: Variable = serde_json::from_str("\"0.25 * lambda\"").unwrap();
+        assert!(matches!(legacy.kind, VariableKind::Equation { .. }));
+        let legacy_num: Variable = serde_json::from_str("0.002").unwrap();
+        assert!(matches!(legacy_num.kind, VariableKind::Constant { .. }));
     }
 
     #[test]

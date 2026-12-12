@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use rayon::prelude::*;
-use rednec_core::{reflection_coeff, return_loss_db, swr_from_gamma, ExprValue, Project};
+use rednec_core::{reflection_coeff, return_loss_db, swr_from_gamma, Project, Variable};
 use rednec_solver::{
     compute_far_field, compute_polar_cut_metrics, solve_with_options, PrecisionMode, SolveOptions,
 };
@@ -19,8 +19,10 @@ pub fn optimizer_version() -> &'static str {
 
 #[derive(Debug, Error)]
 pub enum OptError {
-    #[error("no optimization parameters specified")]
+    #[error("no unlocked optimization parameters available")]
     NoParameters,
+    #[error("variable '{0}' is locked or not an adjustable parameter")]
+    ParameterNotUnlocked(String),
     #[error("invalid parameter bounds for '{name}': min={min} >= max={max}")]
     InvalidBounds { name: String, min: f64, max: f64 },
     #[error("solver error: {0}")]
@@ -202,7 +204,14 @@ fn clamp_point(x: &[f64], bounds: &[ParameterBound]) -> Vec<f64> {
 fn apply_params(base: &Project, bounds: &[ParameterBound], x: &[f64]) -> Project {
     let mut proj = base.clone();
     for (b, &v) in bounds.iter().zip(x.iter()) {
-        proj.parameters.insert(b.name.clone(), ExprValue::Number(v));
+        if let Some(var) = proj.parameters.get_mut(&b.name) {
+            var.set_numeric_value(v);
+        } else {
+            proj.parameters.insert(
+                b.name.clone(),
+                Variable::parameter(v, b.min, b.max, false, None, None),
+            );
+        }
     }
     proj
 }
@@ -308,6 +317,9 @@ fn evaluate_candidate(
 }
 
 /// Runs the configured multi-objective antenna optimization with cancellation and progress callbacks.
+///
+/// If `cfg.bounds` is empty, bounds are automatically derived from all unlocked `Parameter` variables
+/// in `base.parameters`. Explicitly specified bounds must reference unlocked parameters.
 pub fn optimize_project<F>(
     base: &Project,
     cfg: &OptimizerConfig,
@@ -317,10 +329,31 @@ pub fn optimize_project<F>(
 where
     F: FnMut(&IterationRecord),
 {
-    if cfg.bounds.is_empty() {
+    let resolved_bounds: Vec<ParameterBound> = if cfg.bounds.is_empty() {
+        base.unlocked_parameters()
+            .into_iter()
+            .map(|(name, initial, min, max)| ParameterBound {
+                name,
+                min,
+                max,
+                initial,
+            })
+            .collect()
+    } else {
+        for b in &cfg.bounds {
+            if let Some(var) = base.parameters.get(&b.name) {
+                if !var.is_unlocked_parameter() {
+                    return Err(OptError::ParameterNotUnlocked(b.name.clone()));
+                }
+            }
+        }
+        cfg.bounds.clone()
+    };
+
+    if resolved_bounds.is_empty() {
         return Err(OptError::NoParameters);
     }
-    for b in &cfg.bounds {
+    for b in &resolved_bounds {
         if !b.min.is_finite() || !b.max.is_finite() || b.min >= b.max {
             return Err(OptError::InvalidBounds {
                 name: b.name.clone(),
@@ -330,27 +363,45 @@ where
         }
     }
 
-    let freqs = if cfg.frequencies_mhz.is_empty() {
+    let mut effective_cfg = cfg.clone();
+    effective_cfg.bounds = resolved_bounds;
+
+    let freqs = if effective_cfg.frequencies_mhz.is_empty() {
         vec![base.frequency.start_mhz]
     } else {
-        cfg.frequencies_mhz.clone()
+        effective_cfg.frequencies_mhz.clone()
     };
 
     let eval_counter = AtomicUsize::new(0);
-    let (best_x, best_m, history, cancelled) = match cfg.algorithm {
-        OptimizerAlgorithm::NelderMead => {
-            run_nelder_mead(base, cfg, &freqs, &eval_counter, cancel, &mut on_iteration)
-        }
-        OptimizerAlgorithm::DifferentialEvolution => {
-            run_differential_evolution(base, cfg, &freqs, &eval_counter, cancel, &mut on_iteration)
-        }
-        OptimizerAlgorithm::Pso => {
-            run_pso(base, cfg, &freqs, &eval_counter, cancel, &mut on_iteration)
-        }
+    let (best_x, best_m, history, cancelled) = match effective_cfg.algorithm {
+        OptimizerAlgorithm::NelderMead => run_nelder_mead(
+            base,
+            &effective_cfg,
+            &freqs,
+            &eval_counter,
+            cancel,
+            &mut on_iteration,
+        ),
+        OptimizerAlgorithm::DifferentialEvolution => run_differential_evolution(
+            base,
+            &effective_cfg,
+            &freqs,
+            &eval_counter,
+            cancel,
+            &mut on_iteration,
+        ),
+        OptimizerAlgorithm::Pso => run_pso(
+            base,
+            &effective_cfg,
+            &freqs,
+            &eval_counter,
+            cancel,
+            &mut on_iteration,
+        ),
     };
 
-    let best_params = params_map(&cfg.bounds, &best_x);
-    let best_project = apply_params(base, &cfg.bounds, &best_x);
+    let best_params = params_map(&effective_cfg.bounds, &best_x);
+    let best_project = apply_params(base, &effective_cfg.bounds, &best_x);
 
     Ok(OptimizationResult {
         algorithm: cfg.algorithm,
@@ -732,18 +783,16 @@ mod tests {
     #[test]
     fn nelder_mead_de_and_pso_tune_dipole_for_lower_swr() {
         let mut proj = build_template(AntennaTemplate::HalfWaveDipole, 300.0);
-        // Start deliberately detuned (too long: 0.31 m half-length instead of ~0.235 m)
-        proj.parameters
-            .insert("half_len".into(), ExprValue::Number(0.31));
+        // Start deliberately detuned (0.58 lambda instead of ~0.475 lambda)
+        proj.parameters.insert(
+            "len_wl".into(),
+            Variable::parameter(0.58, 0.35, 0.62, false, Some("lambda"), None),
+        );
 
+        // Empty bounds automatically discover all unlocked parameters
         let base_cfg = OptimizerConfig {
             algorithm: OptimizerAlgorithm::NelderMead,
-            bounds: vec![ParameterBound {
-                name: "half_len".into(),
-                min: 0.18,
-                max: 0.34,
-                initial: 0.31,
-            }],
+            bounds: Vec::new(),
             weights: ObjectiveWeights::default(),
             frequencies_mhz: vec![300.0],
             max_iterations: 12,
@@ -762,11 +811,19 @@ mod tests {
             let res = optimize_project(&proj, &cfg, None, |_| {}).unwrap();
             assert!(!res.cancelled);
             assert!(res.best_swr < 2.0, "{alg:?} best_swr={}", res.best_swr);
-            let opt_len = res.best_params["half_len"];
+            let opt_len = res.best_params["len_wl"];
             assert!(
-                opt_len > 0.21 && opt_len < 0.26,
-                "{alg:?} converged to unexpected half_len={opt_len}"
+                opt_len > 0.42 && opt_len < 0.52,
+                "{alg:?} converged to unexpected len_wl={opt_len}"
             );
         }
+
+        // Locking the parameter prevents optimization
+        proj.parameters.insert(
+            "len_wl".into(),
+            Variable::parameter(0.58, 0.35, 0.62, true, Some("lambda"), None),
+        );
+        let err = optimize_project(&proj, &base_cfg, None, |_| {}).unwrap_err();
+        assert!(matches!(err, OptError::NoParameters));
     }
 }

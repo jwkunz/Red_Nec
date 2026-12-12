@@ -1,11 +1,11 @@
-//! Built-in parametric antenna templates.
+//! Built-in parametric antenna templates using typed Variables (Constant, Parameter, Equation).
 
 use std::f64::consts::PI;
 
 use num_complex::Complex64;
 use serde::{Deserialize, Serialize};
 
-use crate::expr::{ExprValue, SPEED_OF_LIGHT};
+use crate::expr::{ExprValue, Variable};
 use crate::geometry::{ExprVec3, GeometryCommand};
 use crate::project::{Excitation, FrequencySpec, GroundModel, Project, TransmissionLine};
 
@@ -107,7 +107,6 @@ pub fn build_template(template: AntennaTemplate, freq_mhz: f64) -> Project {
     } else {
         146.0
     };
-    let wl = SPEED_OF_LIGHT / (f * 1e6);
     let mut proj = Project {
         frequency: FrequencySpec {
             start_mhz: f,
@@ -121,10 +120,37 @@ pub fn build_template(template: AntennaTemplate, freq_mhz: f64) -> Project {
     match template {
         AntennaTemplate::HalfWaveDipole => {
             proj.name = format!("Half-Wave Dipole ({f:.1} MHz)");
-            proj.parameters
-                .insert("half_len".into(), ExprValue::expr("0.2375 * lambda"));
-            proj.parameters
-                .insert("wire_rad".into(), ExprValue::expr("0.001 * lambda"));
+            proj.parameters.insert(
+                "len_wl".into(),
+                Variable::parameter(
+                    0.475,
+                    0.35,
+                    0.60,
+                    false,
+                    Some("lambda"),
+                    Some("Total dipole electrical length"),
+                ),
+            );
+            proj.parameters.insert(
+                "wire_rad_wl".into(),
+                Variable::constant(0.001, Some("lambda"), Some("Conductor radius ratio")),
+            );
+            proj.parameters.insert(
+                "half_len".into(),
+                Variable::equation(
+                    "len_wl * lambda / 2",
+                    Some("m"),
+                    Some("Half dipole physical length"),
+                ),
+            );
+            proj.parameters.insert(
+                "wire_rad".into(),
+                Variable::equation(
+                    "wire_rad_wl * lambda",
+                    Some("m"),
+                    Some("Conductor physical radius"),
+                ),
+            );
             proj.geometry.push(GeometryCommand::Wire {
                 tag: 1,
                 segments: 21,
@@ -142,12 +168,52 @@ pub fn build_template(template: AntennaTemplate, freq_mhz: f64) -> Project {
         }
         AntennaTemplate::FoldedDipole => {
             proj.name = format!("Folded Dipole ({f:.1} MHz)");
-            proj.parameters
-                .insert("half_len".into(), ExprValue::expr("0.2375 * lambda"));
-            proj.parameters
-                .insert("spacing".into(), ExprValue::expr("0.015 * lambda"));
-            proj.parameters
-                .insert("wire_rad".into(), ExprValue::expr("0.001 * lambda"));
+            proj.parameters.insert(
+                "len_wl".into(),
+                Variable::parameter(
+                    0.475,
+                    0.35,
+                    0.60,
+                    false,
+                    Some("lambda"),
+                    Some("Folded dipole electrical length"),
+                ),
+            );
+            proj.parameters.insert(
+                "spacing_wl".into(),
+                Variable::parameter(
+                    0.015,
+                    0.005,
+                    0.04,
+                    false,
+                    Some("lambda"),
+                    Some("Parallel conductor spacing"),
+                ),
+            );
+            proj.parameters.insert(
+                "wire_rad_wl".into(),
+                Variable::constant(0.001, Some("lambda"), Some("Conductor radius ratio")),
+            );
+            proj.parameters.insert(
+                "half_len".into(),
+                Variable::equation(
+                    "len_wl * lambda / 2",
+                    Some("m"),
+                    Some("Half element length"),
+                ),
+            );
+            proj.parameters.insert(
+                "spacing".into(),
+                Variable::equation(
+                    "spacing_wl * lambda",
+                    Some("m"),
+                    Some("Conductor center-to-center spacing"),
+                ),
+            );
+            proj.parameters.insert(
+                "wire_rad".into(),
+                Variable::equation("wire_rad_wl * lambda", Some("m"), Some("Conductor radius")),
+            );
             proj.geometry.push(GeometryCommand::Wire {
                 tag: 1,
                 segments: 19,
@@ -192,10 +258,60 @@ pub fn build_template(template: AntennaTemplate, freq_mhz: f64) -> Project {
         }
         AntennaTemplate::MonopoleRadials => {
             proj.name = format!("Quarter-Wave Monopole ({f:.1} MHz)");
-            proj.parameters
-                .insert("rad_len".into(), ExprValue::expr("0.24 * lambda"));
-            proj.parameters
-                .insert("wire_rad".into(), ExprValue::expr("0.001 * lambda"));
+            proj.parameters.insert(
+                "rad_len_wl".into(),
+                Variable::parameter(
+                    0.24,
+                    0.18,
+                    0.32,
+                    false,
+                    Some("lambda"),
+                    Some("Vertical radiator electrical length"),
+                ),
+            );
+            proj.parameters.insert(
+                "droop_deg".into(),
+                Variable::parameter(
+                    45.0,
+                    0.0,
+                    60.0,
+                    true,
+                    Some("deg"),
+                    Some("Ground radial droop angle below horizontal"),
+                ),
+            );
+            proj.parameters.insert(
+                "wire_rad_wl".into(),
+                Variable::constant(0.001, Some("lambda"), Some("Conductor radius ratio")),
+            );
+            proj.parameters.insert(
+                "rad_len".into(),
+                Variable::equation(
+                    "rad_len_wl * lambda",
+                    Some("m"),
+                    Some("Radiator and radial physical length"),
+                ),
+            );
+            proj.parameters.insert(
+                "rad_horiz".into(),
+                Variable::equation(
+                    "rad_len * Math.cos(rad(droop_deg))",
+                    Some("m"),
+                    Some("Horizontal projection of drooping radials"),
+                ),
+            );
+            proj.parameters.insert(
+                "rad_z".into(),
+                Variable::equation(
+                    "-rad_len * Math.sin(rad(droop_deg))",
+                    Some("m"),
+                    Some("Vertical drop of radial tips"),
+                ),
+            );
+            proj.parameters.insert(
+                "wire_rad".into(),
+                Variable::equation("wire_rad_wl * lambda", Some("m"), Some("Conductor radius")),
+            );
             proj.geometry.push(GeometryCommand::Wire {
                 tag: 1,
                 segments: 15,
@@ -205,16 +321,18 @@ pub fn build_template(template: AntennaTemplate, freq_mhz: f64) -> Project {
                 length_ratio: None,
                 radius_ratio: None,
             });
-            for (idx, ang_deg) in [0.0_f64, 90.0, 180.0, 270.0].iter().enumerate() {
-                let a = ang_deg.to_radians();
-                let rx = 0.24 * wl * a.cos() * 0.707;
-                let ry = 0.24 * wl * a.sin() * 0.707;
-                let rz = -0.24 * wl * 0.707;
+            let radial_tips = [
+                (ExprValue::expr("rad_horiz"), ExprValue::num(0.0)),
+                (ExprValue::num(0.0), ExprValue::expr("rad_horiz")),
+                (ExprValue::expr("-rad_horiz"), ExprValue::num(0.0)),
+                (ExprValue::num(0.0), ExprValue::expr("-rad_horiz")),
+            ];
+            for (idx, (rx, ry)) in radial_tips.into_iter().enumerate() {
                 proj.geometry.push(GeometryCommand::Wire {
                     tag: (idx + 2) as u32,
                     segments: 11,
                     start: ExprVec3::new(0.0, 0.0, 0.0),
-                    end: ExprVec3::new(rx, ry, rz),
+                    end: ExprVec3::new(rx, ry, "rad_z"),
                     radius: ExprValue::expr("wire_rad"),
                     length_ratio: None,
                     radius_ratio: None,
@@ -228,18 +346,97 @@ pub fn build_template(template: AntennaTemplate, freq_mhz: f64) -> Project {
         }
         AntennaTemplate::YagiUda3El => {
             proj.name = format!("3-Element Yagi-Uda ({f:.1} MHz)");
-            proj.parameters
-                .insert("ref_half".into(), ExprValue::expr("0.252 * lambda"));
-            proj.parameters
-                .insert("drv_half".into(), ExprValue::expr("0.236 * lambda"));
-            proj.parameters
-                .insert("dir_half".into(), ExprValue::expr("0.220 * lambda"));
-            proj.parameters
-                .insert("sp_ref".into(), ExprValue::expr("0.20 * lambda"));
-            proj.parameters
-                .insert("sp_dir".into(), ExprValue::expr("0.18 * lambda"));
-            proj.parameters
-                .insert("wire_rad".into(), ExprValue::expr("0.0015 * lambda"));
+            proj.parameters.insert(
+                "ref_wl".into(),
+                Variable::parameter(
+                    0.504,
+                    0.46,
+                    0.56,
+                    false,
+                    Some("lambda"),
+                    Some("Reflector electrical length"),
+                ),
+            );
+            proj.parameters.insert(
+                "drv_wl".into(),
+                Variable::parameter(
+                    0.472,
+                    0.42,
+                    0.52,
+                    false,
+                    Some("lambda"),
+                    Some("Driven element electrical length"),
+                ),
+            );
+            proj.parameters.insert(
+                "dir_wl".into(),
+                Variable::parameter(
+                    0.440,
+                    0.38,
+                    0.48,
+                    false,
+                    Some("lambda"),
+                    Some("Director electrical length"),
+                ),
+            );
+            proj.parameters.insert(
+                "sp_ref_wl".into(),
+                Variable::parameter(
+                    0.20,
+                    0.12,
+                    0.30,
+                    false,
+                    Some("lambda"),
+                    Some("Reflector-to-driven boom spacing"),
+                ),
+            );
+            proj.parameters.insert(
+                "sp_dir_wl".into(),
+                Variable::parameter(
+                    0.18,
+                    0.10,
+                    0.30,
+                    false,
+                    Some("lambda"),
+                    Some("Driven-to-director boom spacing"),
+                ),
+            );
+            proj.parameters.insert(
+                "wire_rad_wl".into(),
+                Variable::constant(0.0015, Some("lambda"), Some("Element wire radius ratio")),
+            );
+            proj.parameters.insert(
+                "ref_half".into(),
+                Variable::equation(
+                    "ref_wl * lambda / 2",
+                    Some("m"),
+                    Some("Reflector half length"),
+                ),
+            );
+            proj.parameters.insert(
+                "drv_half".into(),
+                Variable::equation("drv_wl * lambda / 2", Some("m"), Some("Driven half length")),
+            );
+            proj.parameters.insert(
+                "dir_half".into(),
+                Variable::equation(
+                    "dir_wl * lambda / 2",
+                    Some("m"),
+                    Some("Director half length"),
+                ),
+            );
+            proj.parameters.insert(
+                "sp_ref".into(),
+                Variable::equation("sp_ref_wl * lambda", Some("m"), Some("Reflector X offset")),
+            );
+            proj.parameters.insert(
+                "sp_dir".into(),
+                Variable::equation("sp_dir_wl * lambda", Some("m"), Some("Director X offset")),
+            );
+            proj.parameters.insert(
+                "wire_rad".into(),
+                Variable::equation("wire_rad_wl * lambda", Some("m"), Some("Element radius")),
+            );
             proj.geometry.push(GeometryCommand::Wire {
                 tag: 1,
                 segments: 15,
@@ -275,18 +472,97 @@ pub fn build_template(template: AntennaTemplate, freq_mhz: f64) -> Project {
         }
         AntennaTemplate::Lpda => {
             proj.name = format!("4-Element LPDA ({f:.1} MHz)");
-            let tau = 0.85_f64;
-            let sigma = 0.14_f64;
-            let mut x = 0.0_f64;
-            let mut half_l = 0.26 * wl;
-            for idx in 0..4 {
+            proj.parameters.insert(
+                "tau".into(),
+                Variable::parameter(
+                    0.85,
+                    0.75,
+                    0.94,
+                    false,
+                    Some("ratio"),
+                    Some("LPDA geometric scale factor tau"),
+                ),
+            );
+            proj.parameters.insert(
+                "sigma".into(),
+                Variable::parameter(
+                    0.14,
+                    0.08,
+                    0.22,
+                    false,
+                    Some("lambda"),
+                    Some("LPDA relative spacing factor sigma"),
+                ),
+            );
+            proj.parameters.insert(
+                "h1_wl".into(),
+                Variable::parameter(
+                    0.26,
+                    0.22,
+                    0.32,
+                    true,
+                    Some("lambda"),
+                    Some("Longest element half-length"),
+                ),
+            );
+            proj.parameters.insert(
+                "wire_rad_wl".into(),
+                Variable::constant(0.0015, Some("lambda"), Some("Element wire radius ratio")),
+            );
+            proj.parameters.insert(
+                "h1".into(),
+                Variable::equation("h1_wl * lambda", Some("m"), Some("Element 1 half-length")),
+            );
+            proj.parameters.insert(
+                "h2".into(),
+                Variable::equation("h1 * tau", Some("m"), Some("Element 2 half-length")),
+            );
+            proj.parameters.insert(
+                "h3".into(),
+                Variable::equation("h2 * tau", Some("m"), Some("Element 3 half-length")),
+            );
+            proj.parameters.insert(
+                "h4".into(),
+                Variable::equation("h3 * tau", Some("m"), Some("Element 4 half-length")),
+            );
+            proj.parameters.insert(
+                "x2".into(),
+                Variable::equation("4 * sigma * h1", Some("m"), Some("Element 2 X position")),
+            );
+            proj.parameters.insert(
+                "x3".into(),
+                Variable::equation(
+                    "x2 + 4 * sigma * h2",
+                    Some("m"),
+                    Some("Element 3 X position"),
+                ),
+            );
+            proj.parameters.insert(
+                "x4".into(),
+                Variable::equation(
+                    "x3 + 4 * sigma * h3",
+                    Some("m"),
+                    Some("Element 4 X position"),
+                ),
+            );
+            proj.parameters.insert(
+                "wire_rad".into(),
+                Variable::equation("wire_rad_wl * lambda", Some("m"), Some("Element radius")),
+            );
+            let elem_defs = [
+                (ExprValue::num(0.0), "h1"),
+                (ExprValue::expr("x2"), "h2"),
+                (ExprValue::expr("x3"), "h3"),
+                (ExprValue::expr("x4"), "h4"),
+            ];
+            for (idx, (x_expr, h_name)) in elem_defs.into_iter().enumerate() {
                 let tag = (idx + 1) as u32;
                 proj.geometry.push(GeometryCommand::Wire {
                     tag,
                     segments: 11,
-                    start: ExprVec3::new(x, -half_l, 0.0),
-                    end: ExprVec3::new(x, half_l, 0.0),
-                    radius: ExprValue::num(0.0015 * wl),
+                    start: ExprVec3::new(x_expr.clone(), format!("-{h_name}").as_str(), 0.0),
+                    end: ExprVec3::new(x_expr, h_name, 0.0),
+                    radius: ExprValue::expr("wire_rad"),
                     length_ratio: None,
                     radius_ratio: None,
                 });
@@ -303,8 +579,6 @@ pub fn build_template(template: AntennaTemplate, freq_mhz: f64) -> Project {
                         crossed: true,
                     });
                 }
-                x += 4.0 * sigma * half_l;
-                half_l *= tau;
             }
             proj.excitations.push(Excitation::VoltageSource {
                 tag: 4,
@@ -314,10 +588,33 @@ pub fn build_template(template: AntennaTemplate, freq_mhz: f64) -> Project {
         }
         AntennaTemplate::QuadLoop => {
             proj.name = format!("Full-Wave Quad Loop ({f:.1} MHz)");
-            proj.parameters
-                .insert("half_side".into(), ExprValue::expr("0.128 * lambda"));
-            proj.parameters
-                .insert("wire_rad".into(), ExprValue::expr("0.001 * lambda"));
+            proj.parameters.insert(
+                "perim_wl".into(),
+                Variable::parameter(
+                    1.024,
+                    0.90,
+                    1.15,
+                    false,
+                    Some("lambda"),
+                    Some("Total square loop perimeter"),
+                ),
+            );
+            proj.parameters.insert(
+                "wire_rad_wl".into(),
+                Variable::constant(0.001, Some("lambda"), Some("Conductor radius ratio")),
+            );
+            proj.parameters.insert(
+                "half_side".into(),
+                Variable::equation(
+                    "perim_wl * lambda / 8",
+                    Some("m"),
+                    Some("Half of one square side"),
+                ),
+            );
+            proj.parameters.insert(
+                "wire_rad".into(),
+                Variable::equation("wire_rad_wl * lambda", Some("m"), Some("Conductor radius")),
+            );
             let corners = [
                 ("-half_side", "-half_side"),
                 ("half_side", "-half_side"),
@@ -345,22 +642,51 @@ pub fn build_template(template: AntennaTemplate, freq_mhz: f64) -> Project {
         }
         AntennaTemplate::DeltaLoop => {
             proj.name = format!("Full-Wave Delta Loop ({f:.1} MHz)");
-            let side = 0.345 * wl;
-            let h = side * 3.0_f64.sqrt() * 0.5;
+            proj.parameters.insert(
+                "side_wl".into(),
+                Variable::parameter(
+                    0.345,
+                    0.28,
+                    0.42,
+                    false,
+                    Some("lambda"),
+                    Some("Equilateral triangle side length"),
+                ),
+            );
+            proj.parameters.insert(
+                "wire_rad_wl".into(),
+                Variable::constant(0.001, Some("lambda"), Some("Conductor radius ratio")),
+            );
+            proj.parameters.insert(
+                "half_side".into(),
+                Variable::equation("side_wl * lambda / 2", Some("m"), Some("Half base width")),
+            );
+            proj.parameters.insert(
+                "height".into(),
+                Variable::equation(
+                    "side_wl * lambda * Math.sqrt(3) / 2",
+                    Some("m"),
+                    Some("Triangle apex height"),
+                ),
+            );
+            proj.parameters.insert(
+                "wire_rad".into(),
+                Variable::equation("wire_rad_wl * lambda", Some("m"), Some("Conductor radius")),
+            );
             let pts = [
-                (0.0, -0.5 * side, 0.0),
-                (0.0, 0.5 * side, 0.0),
-                (0.0, 0.0, h),
+                (ExprValue::expr("-half_side"), ExprValue::num(0.0)),
+                (ExprValue::expr("half_side"), ExprValue::num(0.0)),
+                (ExprValue::num(0.0), ExprValue::expr("height")),
             ];
             for i in 0..3 {
-                let p1 = pts[i];
-                let p2 = pts[(i + 1) % 3];
+                let (y1, z1) = pts[i].clone();
+                let (y2, z2) = pts[(i + 1) % 3].clone();
                 proj.geometry.push(GeometryCommand::Wire {
                     tag: (i + 1) as u32,
                     segments: 11,
-                    start: ExprVec3::new(p1.0, p1.1, p1.2),
-                    end: ExprVec3::new(p2.0, p2.1, p2.2),
-                    radius: ExprValue::num(0.001 * wl),
+                    start: ExprVec3::new(0.0, y1, z1),
+                    end: ExprVec3::new(0.0, y2, z2),
+                    radius: ExprValue::expr("wire_rad"),
                     length_ratio: None,
                     radius_ratio: None,
                 });
@@ -374,34 +700,78 @@ pub fn build_template(template: AntennaTemplate, freq_mhz: f64) -> Project {
         AntennaTemplate::Helical => {
             proj.name = format!("Axial-Mode Helical ({f:.1} MHz)");
             proj.ground = GroundModel::Perfect;
-            let rad = wl / (2.0 * PI);
-            let spacing = 0.24 * wl;
-            let turns = 4.0;
+            proj.parameters.insert(
+                "spacing_wl".into(),
+                Variable::parameter(
+                    0.24,
+                    0.18,
+                    0.30,
+                    false,
+                    Some("lambda"),
+                    Some("Turn-to-turn pitch spacing"),
+                ),
+            );
+            proj.parameters.insert(
+                "turns".into(),
+                Variable::constant(4.0, Some("turns"), Some("Number of helical turns")),
+            );
+            proj.parameters.insert(
+                "stem_wl".into(),
+                Variable::constant(0.04, Some("lambda"), Some("Feed stem height above ground")),
+            );
+            proj.parameters.insert(
+                "wire_rad_wl".into(),
+                Variable::constant(0.002, Some("lambda"), Some("Conductor radius ratio")),
+            );
+            proj.parameters.insert(
+                "helix_rad".into(),
+                Variable::equation(
+                    "lambda / (2 * Math.PI)",
+                    Some("m"),
+                    Some("Axial-mode helix radius (C = lambda)"),
+                ),
+            );
+            proj.parameters.insert(
+                "spacing".into(),
+                Variable::equation("spacing_wl * lambda", Some("m"), Some("Turn pitch")),
+            );
+            proj.parameters.insert(
+                "total_len".into(),
+                Variable::equation("spacing * turns", Some("m"), Some("Total axial length")),
+            );
+            proj.parameters.insert(
+                "stem_h".into(),
+                Variable::equation("stem_wl * lambda", Some("m"), Some("Feed stem height")),
+            );
+            proj.parameters.insert(
+                "wire_rad".into(),
+                Variable::equation("wire_rad_wl * lambda", Some("m"), Some("Conductor radius")),
+            );
             proj.geometry.push(GeometryCommand::Wire {
                 tag: 1,
                 segments: 3,
-                start: ExprVec3::new(rad, 0.0, 0.0),
-                end: ExprVec3::new(rad, 0.0, 0.04 * wl),
-                radius: ExprValue::num(0.002 * wl),
+                start: ExprVec3::new("helix_rad", 0.0, 0.0),
+                end: ExprVec3::new("helix_rad", 0.0, "stem_h"),
+                radius: ExprValue::expr("wire_rad"),
                 length_ratio: None,
                 radius_ratio: None,
             });
             proj.geometry.push(GeometryCommand::Helix {
                 tag: 2,
                 segments: 48,
-                spacing: ExprValue::num(spacing),
-                total_length: ExprValue::num(spacing * turns),
-                radius_x_start: ExprValue::num(rad),
-                radius_y_start: ExprValue::num(rad),
-                radius_x_end: ExprValue::num(rad),
-                radius_y_end: ExprValue::num(rad),
-                wire_radius: ExprValue::num(0.002 * wl),
+                spacing: ExprValue::expr("spacing"),
+                total_length: ExprValue::expr("total_len"),
+                radius_x_start: ExprValue::expr("helix_rad"),
+                radius_y_start: ExprValue::expr("helix_rad"),
+                radius_x_end: ExprValue::expr("helix_rad"),
+                radius_y_end: ExprValue::expr("helix_rad"),
+                wire_radius: ExprValue::expr("wire_rad"),
             });
             proj.geometry.push(GeometryCommand::Transform {
                 tag_increment: 0,
                 repeat_count: 0,
                 rotate_deg: ExprVec3::new(0.0, 0.0, 0.0),
-                translate: ExprVec3::new(0.0, 0.0, 0.04 * wl),
+                translate: ExprVec3::new(0.0, 0.0, "stem_h"),
                 start_tag: 2,
             });
             proj.excitations.push(Excitation::VoltageSource {
@@ -412,40 +782,100 @@ pub fn build_template(template: AntennaTemplate, freq_mhz: f64) -> Project {
         }
         AntennaTemplate::Discone => {
             proj.name = format!("Wideband Discone ({f:.1} MHz)");
-            let disc_r = 0.17 * wl;
-            let cone_len = 0.26 * wl;
-            let gap = 0.015 * wl;
-            // Feed stem
+            proj.parameters.insert(
+                "disc_r_wl".into(),
+                Variable::parameter(
+                    0.17,
+                    0.12,
+                    0.24,
+                    false,
+                    Some("lambda"),
+                    Some("Top disc radius in wavelengths"),
+                ),
+            );
+            proj.parameters.insert(
+                "cone_len_wl".into(),
+                Variable::parameter(
+                    0.26,
+                    0.20,
+                    0.35,
+                    false,
+                    Some("lambda"),
+                    Some("Conical skirt spoke length"),
+                ),
+            );
+            proj.parameters.insert(
+                "gap_wl".into(),
+                Variable::constant(0.015, Some("lambda"), Some("Feed gap height")),
+            );
+            proj.parameters.insert(
+                "wire_rad_wl".into(),
+                Variable::constant(0.0015, Some("lambda"), Some("Spoke radius ratio")),
+            );
+            proj.parameters.insert(
+                "disc_r".into(),
+                Variable::equation("disc_r_wl * lambda", Some("m"), Some("Top disc radius")),
+            );
+            proj.parameters.insert(
+                "cone_r".into(),
+                Variable::equation(
+                    "cone_len_wl * lambda * 0.5",
+                    Some("m"),
+                    Some("Cone base radius (60 deg flare)"),
+                ),
+            );
+            proj.parameters.insert(
+                "cone_z".into(),
+                Variable::equation(
+                    "-cone_len_wl * lambda * Math.sqrt(3) / 2",
+                    Some("m"),
+                    Some("Cone base Z coordinate"),
+                ),
+            );
+            proj.parameters.insert(
+                "gap".into(),
+                Variable::equation("gap_wl * lambda", Some("m"), Some("Feed stem height")),
+            );
+            proj.parameters.insert(
+                "wire_rad".into(),
+                Variable::equation("wire_rad_wl * lambda", Some("m"), Some("Spoke radius")),
+            );
             proj.geometry.push(GeometryCommand::Wire {
                 tag: 1,
                 segments: 3,
                 start: ExprVec3::new(0.0, 0.0, 0.0),
-                end: ExprVec3::new(0.0, 0.0, gap),
-                radius: ExprValue::num(0.002 * wl),
+                end: ExprVec3::new(0.0, 0.0, "gap"),
+                radius: ExprValue::expr("wire_rad"),
                 length_ratio: None,
                 radius_ratio: None,
             });
             for i in 0..6 {
                 let a = (i as f64) * 2.0 * PI / 6.0;
-                // Top disc spoke
+                let ca = a.cos();
+                let sa = a.sin();
                 proj.geometry.push(GeometryCommand::Wire {
                     tag: (2 + i) as u32,
                     segments: 5,
-                    start: ExprVec3::new(0.0, 0.0, gap),
-                    end: ExprVec3::new(disc_r * a.cos(), disc_r * a.sin(), gap),
-                    radius: ExprValue::num(0.0015 * wl),
+                    start: ExprVec3::new(0.0, 0.0, "gap"),
+                    end: ExprVec3::new(
+                        format!("disc_r * ({ca:.6})").as_str(),
+                        format!("disc_r * ({sa:.6})").as_str(),
+                        "gap",
+                    ),
+                    radius: ExprValue::expr("wire_rad"),
                     length_ratio: None,
                     radius_ratio: None,
                 });
-                // Bottom cone spoke (60 deg flare)
-                let cr = cone_len * 0.5;
-                let cz = -cone_len * 0.866_025_4;
                 proj.geometry.push(GeometryCommand::Wire {
                     tag: (10 + i) as u32,
                     segments: 7,
                     start: ExprVec3::new(0.0, 0.0, 0.0),
-                    end: ExprVec3::new(cr * a.cos(), cr * a.sin(), cz),
-                    radius: ExprValue::num(0.0015 * wl),
+                    end: ExprVec3::new(
+                        format!("cone_r * ({ca:.6})").as_str(),
+                        format!("cone_r * ({sa:.6})").as_str(),
+                        "cone_z",
+                    ),
+                    radius: ExprValue::expr("wire_rad"),
                     length_ratio: None,
                     radius_ratio: None,
                 });
@@ -458,12 +888,48 @@ pub fn build_template(template: AntennaTemplate, freq_mhz: f64) -> Project {
         }
         AntennaTemplate::PhasedArray => {
             proj.name = format!("2-Element Phased Array ({f:.1} MHz)");
-            proj.parameters
-                .insert("half_len".into(), ExprValue::expr("0.236 * lambda"));
-            proj.parameters
-                .insert("spacing".into(), ExprValue::expr("0.5 * lambda"));
-            proj.parameters
-                .insert("wire_rad".into(), ExprValue::expr("0.001 * lambda"));
+            proj.parameters.insert(
+                "len_wl".into(),
+                Variable::parameter(
+                    0.472,
+                    0.38,
+                    0.56,
+                    false,
+                    Some("lambda"),
+                    Some("Dipole element electrical length"),
+                ),
+            );
+            proj.parameters.insert(
+                "spacing_wl".into(),
+                Variable::parameter(
+                    0.50,
+                    0.25,
+                    0.85,
+                    false,
+                    Some("lambda"),
+                    Some("Element-to-element spacing"),
+                ),
+            );
+            proj.parameters.insert(
+                "wire_rad_wl".into(),
+                Variable::constant(0.001, Some("lambda"), Some("Conductor radius ratio")),
+            );
+            proj.parameters.insert(
+                "half_len".into(),
+                Variable::equation(
+                    "len_wl * lambda / 2",
+                    Some("m"),
+                    Some("Half element length"),
+                ),
+            );
+            proj.parameters.insert(
+                "spacing".into(),
+                Variable::equation("spacing_wl * lambda", Some("m"), Some("Array spacing")),
+            );
+            proj.parameters.insert(
+                "wire_rad".into(),
+                Variable::equation("wire_rad_wl * lambda", Some("m"), Some("Conductor radius")),
+            );
             proj.geometry.push(GeometryCommand::Wire {
                 tag: 1,
                 segments: 15,
@@ -503,9 +969,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn all_templates_compile_cleanly() {
+    fn all_templates_compile_cleanly_with_typed_variables() {
         for info in list_templates() {
             let proj = build_template(info.id, info.default_freq_mhz);
+            assert!(
+                !proj.unlocked_parameters().is_empty(),
+                "template {:?} should expose at least one unlocked parameter",
+                info.id
+            );
+            let vars = proj.evaluate_variables(info.default_freq_mhz).unwrap();
+            assert!(!vars.is_empty());
             let soa = proj.compile_segments(info.default_freq_mhz).unwrap();
             assert!(
                 soa.len() >= 10,

@@ -21,8 +21,8 @@ pub use compute::{
 pub use error::SolverError;
 pub use fields::{
     compute_far_field, compute_near_field, compute_polar_cut_metrics, eval_far_field_direction,
-    run_frequency_sweep, FarFieldGrid, FarFieldPoint, NearFieldPoint, PolarCutMetrics, SweepPoint,
-    SweepResult,
+    run_frequency_sweep, run_parameter_sweep, FarFieldGrid, FarFieldPoint, NearFieldPoint,
+    ParameterSweepPoint, ParameterSweepResult, PolarCutMetrics, SweepPoint, SweepResult,
 };
 pub use ground::{complex_permittivity, fresnel_reflection, GroundContext, SommerfeldTable};
 pub use iterative::{

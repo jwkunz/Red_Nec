@@ -15,8 +15,8 @@ use rednec_core::{
 };
 use rednec_opt::{optimize_project, OptimizerConfig};
 use rednec_solver::{
-    compute_far_field, compute_near_field, run_frequency_sweep, solve, solve_with_options,
-    NearFieldPoint, PrecisionMode, SolveOptions,
+    compute_far_field, compute_near_field, run_frequency_sweep, run_parameter_sweep, solve,
+    solve_with_options, NearFieldPoint, PrecisionMode, SolveOptions,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -46,9 +46,14 @@ pub fn build_router(state: AppState) -> Router {
             get(get_project).put(update_project).delete(delete_project),
         )
         .route("/api/v1/lint", post(lint_handler))
+        .route(
+            "/api/v1/variables/evaluate",
+            post(evaluate_variables_handler),
+        )
         .route("/api/v1/near-field", post(near_field_handler))
         .route("/api/v1/jobs/solve", post(submit_solve_job))
         .route("/api/v1/jobs/sweep", post(submit_sweep_job))
+        .route("/api/v1/jobs/param-sweep", post(submit_param_sweep_job))
         .route("/api/v1/jobs/optimize", post(submit_optimize_job))
         .route("/api/v1/jobs/{id}", get(get_job))
         .route("/api/v1/jobs/{id}/cancel", post(cancel_job))
@@ -256,6 +261,34 @@ async fn lint_handler(
     lint_project(&project)
         .map(Json)
         .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))
+}
+
+#[derive(Debug, Deserialize)]
+struct EvalVarsRequest {
+    project: Project,
+    freq_mhz: Option<f64>,
+}
+
+async fn evaluate_variables_handler(
+    Json(req): Json<EvalVarsRequest>,
+) -> Result<Json<std::collections::BTreeMap<String, f64>>, (StatusCode, String)> {
+    let freq = req.freq_mhz.unwrap_or(req.project.frequency.start_mhz);
+    req.project
+        .evaluate_variables(freq)
+        .map(Json)
+        .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+pub struct ParameterSweepJobRequest {
+    pub project: Project,
+    pub param_name: String,
+    pub start: f64,
+    pub end: f64,
+    pub count: usize,
+    pub freq_mhz: Option<f64>,
+    #[serde(default = "default_z0")]
+    pub z0_ohm: f64,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -469,6 +502,88 @@ async fn submit_sweep_job(
         }
         match res {
             Ok(Ok(result)) => state_clone.complete_job(&id_clone, JobOutput::Sweep { result }),
+            Ok(Err(e)) => state_clone.fail_job(&id_clone, e),
+            Err(e) => state_clone.fail_job(&id_clone, e.to_string()),
+        }
+    });
+
+    (StatusCode::ACCEPTED, Json(JobSubmitted { job_id })).into_response()
+}
+
+async fn submit_param_sweep_job(
+    State(state): State<AppState>,
+    Json(req): Json<ParameterSweepJobRequest>,
+) -> Response {
+    match lint_project(&req.project) {
+        Ok(report) if report.error_count() > 0 || report.warning_count() > 0 => {
+            return (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                Json(json!({
+                    "error": format!(
+                        "Parameter sweep locked out: geometry inspection failed with {} error(s) and {} warning(s)",
+                        report.error_count(),
+                        report.warning_count()
+                    ),
+                    "report": report,
+                })),
+            )
+                .into_response();
+        }
+        Err(e) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "error": e.to_string() })),
+            )
+                .into_response();
+        }
+        Ok(_) => {}
+    }
+
+    let (job_id, cancel) = state.create_job("sweep");
+    let id_clone = job_id.clone();
+    let state_clone = state.clone();
+
+    tokio::spawn(async move {
+        if cancel.load(Ordering::SeqCst) {
+            return;
+        }
+        state_clone.update_stage(&id_clone, "compile", 0.5, 0.10, "Preparing parameter sweep");
+        let project = req.project;
+        let param_name = req.param_name;
+        let start = req.start;
+        let end = req.end;
+        let count = req.count.max(2);
+        let freq = req.freq_mhz.unwrap_or(project.frequency.start_mhz);
+        let z0 = req.z0_ohm;
+        let cancel_bg = cancel.clone();
+        let state_bg = state_clone.clone();
+        let id_bg = id_clone.clone();
+
+        let res = tokio::task::spawn_blocking(move || {
+            if cancel_bg.load(Ordering::SeqCst) {
+                return Err("cancelled".to_string());
+            }
+            state_bg.update_stage(
+                &id_bg,
+                "sweep",
+                0.2,
+                0.35,
+                &format!("Sweeping {param_name} ({count} pts)"),
+            );
+            let out = run_parameter_sweep(&project, &param_name, start, end, count, freq, z0)
+                .map_err(|e| e.to_string())?;
+            state_bg.update_stage(&id_bg, "finalize", 0.8, 0.95, "Finalizing parameter sweep");
+            Ok(out)
+        })
+        .await;
+
+        if cancel.load(Ordering::SeqCst) {
+            return;
+        }
+        match res {
+            Ok(Ok(result)) => {
+                state_clone.complete_job(&id_clone, JobOutput::ParameterSweep { result });
+            }
             Ok(Err(e)) => state_clone.fail_job(&id_clone, e),
             Err(e) => state_clone.fail_job(&id_clone, e.to_string()),
         }

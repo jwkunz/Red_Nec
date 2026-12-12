@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use rednec_core::Project;
 use rednec_opt::{IterationRecord, OptimizationResult};
-use rednec_solver::{FarFieldGrid, SolveResult, SweepResult};
+use rednec_solver::{FarFieldGrid, ParameterSweepResult, SolveResult, SweepResult};
 use serde::{Deserialize, Serialize};
 use tokio::sync::broadcast;
 
@@ -43,6 +43,9 @@ pub enum JobOutput {
     },
     Sweep {
         result: SweepResult,
+    },
+    ParameterSweep {
+        result: ParameterSweepResult,
     },
     Optimize {
         result: Box<OptimizationResult>,

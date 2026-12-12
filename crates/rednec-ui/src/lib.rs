@@ -89,6 +89,10 @@ mod tests {
         assert!(!html.contains("voltage: { re:"));
         assert!(html.contains("clearSimulationData"));
         assert!(html.contains("loadProjectState"));
+        assert!(html.contains("modal-variable-editor"));
+        assert!(html.contains("btn-add-variable"));
+        assert!(html.contains("toggleVariableLock"));
+        assert!(html.contains("/api/v1/jobs/param-sweep"));
         assert!(WGSL_VIEWPORT_SHADER.contains("vs_main"));
     }
 }

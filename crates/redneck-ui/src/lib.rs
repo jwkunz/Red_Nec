@@ -2,11 +2,17 @@
 
 pub mod app;
 pub mod editor;
+pub mod plots;
 pub mod theme;
 pub mod viewport;
 
 pub use app::render_app_shell_html;
 pub use editor::{AxisLock, EditorCommand, EditorState, SnapSettings};
+pub use plots::{
+    build_radiation_pattern_mesh, render_polar_cut_svg, render_smith_chart_svg, render_sweep_svg,
+    Colormap, PatternMesh, PatternRenderConfig, PatternScale, PolarTrace, PolarizationView,
+    SweepMetric,
+};
 pub use theme::{theme_css_vars, ThemePalette, DARK_THEME};
 pub use viewport::{OrbitCamera, Vertex3D, ViewportScene, WGSL_VIEWPORT_SHADER};
 

@@ -1,9 +1,9 @@
-//! Embedded web application shell with dark logo theme, interactive 3D wire editor, and templates.
+//! Embedded web application shell with dark logo theme, 3D wire editor, templates,
+//! 3D radiation pattern overlay, 2D polar plot, Smith chart, and frequency sweep plots.
 
 use crate::theme::theme_css_vars;
 
-/// Renders the embedded single-binary web UI HTML shell with dark logo palette,
-/// interactive 3D wire editor, parametric variable table, undo/redo, and template builder.
+/// Renders the embedded single-binary web UI HTML shell.
 pub fn render_app_shell_html() -> String {
     let css_vars = theme_css_vars();
     let ver = redneck_core::VERSION;
@@ -18,7 +18,7 @@ pub fn render_app_shell_html() -> String {
 {css_vars}
 * {{ box-sizing: border-box; }}
 html, body {{ margin: 0; padding: 0; height: 100%; background: var(--bg-primary); color: var(--text-primary); font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; overflow: hidden; }}
-.app {{ display: grid; grid-template-rows: 52px 1fr 28px; grid-template-columns: 320px 1fr 340px; height: 100vh; }}
+.app {{ display: grid; grid-template-rows: 52px 1fr 28px; grid-template-columns: 310px 1fr 360px; height: 100vh; }}
 header {{ grid-column: 1 / -1; background: var(--bg-surface); border-bottom: 1px solid var(--border-umber); display: flex; align-items: center; justify-content: space-between; padding: 0 16px; }}
 .brand {{ display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: 0.4px; }}
 .brand img {{ height: 34px; width: auto; border-radius: 4px; border: 1px solid var(--border-bronze); }}
@@ -37,9 +37,11 @@ main {{ position: relative; background: #0a0909; overflow: hidden; }}
 .panel-title {{ font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); margin: 12px 0 6px; border-bottom: 1px solid var(--border-umber); padding-bottom: 4px; }}
 .metric {{ display: flex; justify-content: space-between; padding: 4px 0; font-size: 13px; color: var(--text-secondary); }}
 .metric strong {{ color: var(--text-primary); font-family: ui-monospace, SFMono-Regular, monospace; }}
-.row {{ display: flex; gap: 6px; margin-bottom: 6px; }}
+.row {{ display: flex; gap: 6px; margin-bottom: 6px; align-items: center; }}
 .row input, .row select {{ width: 100%; }}
 .wire-item {{ display:flex; justify-content:space-between; align-items:center; padding: 5px 8px; background: var(--bg-elevated); border: 1px solid var(--border-umber); border-radius: 5px; margin-bottom: 4px; font-size: 12px; }}
+.plot-box {{ background: var(--bg-primary); border: 1px solid var(--border-umber); border-radius: 6px; padding: 6px; margin-top: 6px; }}
+.plot-canvas {{ width: 100%; height: 170px; display: block; }}
 footer {{ grid-column: 1 / -1; background: var(--bg-surface); border-top: 1px solid var(--border-umber); display: flex; align-items: center; justify-content: space-between; padding: 0 12px; font-size: 12px; color: var(--text-muted); }}
 .hud {{ position: absolute; left: 12px; bottom: 12px; background: rgba(20,16,16,0.85); border: 1px solid var(--border-umber); padding: 6px 10px; border-radius: 6px; font-size: 12px; color: var(--text-secondary); pointer-events: none; }}
 </style>
@@ -54,16 +56,19 @@ footer {{ grid-column: 1 / -1; background: var(--bg-surface); border-top: 1px so
     </div>
     <div class="toolbar">
       <select id="template-select"></select>
-      <button onclick="loadSelectedTemplate()">Load Template</button>
+      <button onclick="loadSelectedTemplate()">Template</button>
       <button onclick="undoEdit()">Undo</button>
       <button onclick="redoEdit()">Redo</button>
-      <button onclick="resetCamera()">Reset View</button>
+      <button onclick="resetCamera()">Reset</button>
+      <button onclick="runSweep()">Sweep</button>
       <button class="primary" onclick="runSolve()">Solve</button>
     </div>
   </header>
   <aside>
-    <div class="panel-title">Project &amp; Frequency</div>
-    <div class="row"><input id="freq-input" type="number" step="0.1" value="300.0" title="Frequency (MHz)"/></div>
+    <div class="panel-title">Project &amp; Frequency (MHz)</div>
+    <div class="row"><input id="freq-input" type="number" step="0.1" value="300.0" title="Start MHz"/><input id="step-input" type="number" step="0.1" value="5.0" title="Step MHz"/><input id="count-input" type="number" value="5" title="Count"/></div>
+    <div class="panel-title">3D Overlay</div>
+    <div class="row"><label style="font-size:12px"><input id="toggle-pattern" type="checkbox" checked onchange="draw()"/> 3D Pattern</label></div>
     <div class="panel-title">Parametric Variables</div>
     <div id="param-list"></div>
     <div class="panel-title">Add Wire (GW)</div>
@@ -81,11 +86,15 @@ footer {{ grid-column: 1 / -1; background: var(--bg-surface); border-top: 1px so
     <div class="panel-title">Feedpoint Results</div>
     <div class="metric"><span>Impedance Z</span><strong id="res-z">--</strong></div>
     <div class="metric"><span>SWR (50 &Omega;)</span><strong id="res-swr">--</strong></div>
-    <div class="metric"><span>Backend</span><strong id="res-backend">--</strong></div>
-    <div class="metric"><span>Precision</span><strong id="res-prec">--</strong></div>
+    <div class="metric"><span>Peak Gain</span><strong id="res-gain">--</strong></div>
+    <div class="metric"><span>Backend / Prec</span><strong id="res-backend">--</strong></div>
     <div class="metric"><span>Residual</span><strong id="res-res">--</strong></div>
+    <div class="panel-title">2D Polar Cut (Elevation)</div>
+    <div class="plot-box"><canvas id="polar-canvas" class="plot-canvas"></canvas></div>
+    <div class="panel-title">Smith Chart &amp; SWR Sweep</div>
+    <div class="plot-box"><canvas id="smith-canvas" class="plot-canvas"></canvas></div>
     <div class="panel-title">Geometry Linter</div>
-    <div id="lint-box" style="font-size:12px;color:var(--text-secondary)">Click Solve or Lint to validate</div>
+    <div id="lint-box" style="font-size:12px;color:var(--text-secondary)">Click Solve to validate</div>
   </aside>
   <footer>
     <span id="status-text">Ready</span>
@@ -96,7 +105,7 @@ footer {{ grid-column: 1 / -1; background: var(--bg-surface); border-top: 1px so
 const canvas = document.getElementById('viewport');
 const ctx = canvas.getContext('2d');
 let yaw = 0.78, pitch = 0.45, dist = 2.4, dragging = false, lx = 0, ly = 0;
-let undoStack = [], redoStack = [];
+let undoStack = [], redoStack = [], lastFarField = null, lastSweep = null;
 let currentProject = {{
   schema_version: 1, name: 'Half-Wave Dipole',
   frequency: {{ start_mhz: 300.0, step_mhz: 5.0, count: 5, multiplicative: false }},
@@ -108,7 +117,7 @@ let currentProject = {{
 function pushUndo(){{ undoStack.push(JSON.stringify(currentProject)); redoStack = []; }}
 function undoEdit(){{ if(!undoStack.length) return; redoStack.push(JSON.stringify(currentProject)); currentProject = JSON.parse(undoStack.pop()); renderInspector(); draw(); }}
 function redoEdit(){{ if(!redoStack.length) return; undoStack.push(JSON.stringify(currentProject)); currentProject = JSON.parse(redoStack.pop()); renderInspector(); draw(); }}
-function resize(){{ canvas.width = canvas.clientWidth; canvas.height = canvas.clientHeight; draw(); }}
+function resize(){{ canvas.width = canvas.clientWidth; canvas.height = canvas.clientHeight; draw(); drawPolar(); drawSmith(); }}
 window.addEventListener('resize', resize);
 canvas.addEventListener('mousedown', e => {{ dragging = true; lx = e.clientX; ly = e.clientY; }});
 window.addEventListener('mouseup', () => dragging = false);
@@ -138,42 +147,68 @@ function draw(){{
   ctx.fillStyle = '#0a0909'; ctx.fillRect(0, 0, canvas.width, canvas.height);
   for(let i=-4;i<=4;i++){{ line3d([-1,i*0.25,0],[1,i*0.25,0],'#3b271e',1); line3d([i*0.25,-1,0],[i*0.25,1,0],'#3b271e',1); }}
   line3d([0,0,0],[0.6,0,0],'#c81414',2); line3d([0,0,0],[0,0.6,0],'#d89140',2); line3d([0,0,0],[0,0,0.6],'#f2e2c4',2);
-  for(const g of currentProject.geometry){{
-    if(g.type === 'wire'){{
-      const a = [numOr(g.start.x,0), numOr(g.start.y,0), numOr(g.start.z,-0.25)];
-      const b = [numOr(g.end.x,0), numOr(g.end.y,0), numOr(g.end.z,0.25)];
-      line3d(a, b, '#f0d0a0', 3);
+  if(lastFarField && document.getElementById('toggle-pattern').checked){{
+    const maxG = lastFarField.peak_gain_dbi || 0, minG = maxG - 30;
+    for(const pt of lastFarField.points){{
+      const norm = Math.max(0, Math.min(1, (pt.gain_total_dbi - minG) / 30));
+      const r = norm * 0.8;
+      const t = pt.theta_deg * Math.PI / 180, p = pt.phi_deg * Math.PI / 180;
+      const s = project3d([r*Math.sin(t)*Math.cos(p), r*Math.sin(t)*Math.sin(p), r*Math.cos(t)]);
+      ctx.fillStyle = norm > 0.7 ? 'rgba(242,226,196,0.55)' : 'rgba(200,20,20,0.35)';
+      ctx.fillRect(s[0]-1, s[1]-1, 2, 2);
     }}
+  }}
+  for(const g of currentProject.geometry){{
+    if(g.type === 'wire'){{ line3d([numOr(g.start.x,0), numOr(g.start.y,0), numOr(g.start.z,-0.25)], [numOr(g.end.x,0), numOr(g.end.y,0), numOr(g.end.z,0.25)], '#f0d0a0', 3); }}
   }}
   const fp = project3d([0,0,0]); ctx.fillStyle = '#e01e1e'; ctx.beginPath(); ctx.arc(fp[0], fp[1], 5, 0, Math.PI*2); ctx.fill();
 }}
+function drawPolar(){{
+  const c = document.getElementById('polar-canvas'); c.width = c.clientWidth; c.height = c.clientHeight;
+  const g = c.getContext('2d'); g.fillStyle = '#0b0a0a'; g.fillRect(0,0,c.width,c.height);
+  const cx = c.width/2, cy = c.height/2, R = Math.min(cx,cy)*0.84;
+  g.strokeStyle = '#3b271e';
+  for(let k=1;k<=3;k++){{ g.beginPath(); g.arc(cx,cy,R*k/3,0,Math.PI*2); g.stroke(); }}
+  if(!lastFarField) return;
+  const cut = lastFarField.points.filter(p => Math.abs(p.phi_deg) < 1e-3);
+  const maxG = lastFarField.peak_gain_dbi || 0, minG = maxG - 30;
+  g.strokeStyle = '#dc2626'; g.lineWidth = 2; g.beginPath();
+  cut.forEach((pt, idx) => {{
+    const r = R * Math.max(0, Math.min(1, (pt.gain_total_dbi - minG) / 30));
+    const a = pt.theta_deg * Math.PI / 180;
+    const x = cx + r * Math.sin(a), y = cy - r * Math.cos(a);
+    if(idx===0) g.moveTo(x,y); else g.lineTo(x,y);
+  }}); g.stroke();
+}}
+function drawSmith(){{
+  const c = document.getElementById('smith-canvas'); c.width = c.clientWidth; c.height = c.clientHeight;
+  const g = c.getContext('2d'); g.fillStyle = '#0b0a0a'; g.fillRect(0,0,c.width,c.height);
+  const cx = c.width/2, cy = c.height/2, R = Math.min(cx,cy)*0.84;
+  g.strokeStyle = '#583828'; g.beginPath(); g.arc(cx,cy,R,0,Math.PI*2); g.stroke();
+  g.strokeStyle = '#3b271e'; g.beginPath(); g.moveTo(cx-R,cy); g.lineTo(cx+R,cy); g.stroke();
+  g.setLineDash([4,3]); g.strokeStyle = '#c81414'; g.beginPath(); g.arc(cx,cy,R/3,0,Math.PI*2); g.stroke(); g.setLineDash([]);
+  if(!lastSweep || !lastSweep.points.length) return;
+  g.strokeStyle = '#f2e2c4'; g.lineWidth = 2; g.beginPath();
+  lastSweep.points.forEach((pt, idx) => {{
+    const x = cx + R * pt.gamma.re, y = cy - R * pt.gamma.im;
+    if(idx===0) g.moveTo(x,y); else g.lineTo(x,y);
+  }}); g.stroke();
+}}
 function renderInspector(){{
   document.getElementById('freq-input').value = currentProject.frequency.start_mhz;
+  document.getElementById('step-input').value = currentProject.frequency.step_mhz;
+  document.getElementById('count-input').value = currentProject.frequency.count;
   const pl = document.getElementById('param-list'); pl.innerHTML = '';
-  for(const [k,v] of Object.entries(currentProject.parameters || {{}})){{
-    const div = document.createElement('div'); div.className = 'row';
-    div.innerHTML = `<span style="min-width:85px;font-size:12px;color:var(--text-secondary)">${{k}}</span><input value="${{v}}" onchange="setParam('${{k}}', this.value)"/>`;
-    pl.appendChild(div);
-  }}
+  for(const [k,v] of Object.entries(currentProject.parameters || {{}})){{ const div = document.createElement('div'); div.className = 'row'; div.innerHTML = `<span style="min-width:85px;font-size:12px;color:var(--text-secondary)">${{k}}</span><input value="${{v}}" onchange="setParam('${{k}}', this.value)"/>`; pl.appendChild(div); }}
   const wl = document.getElementById('wire-list'); wl.innerHTML = '';
-  currentProject.geometry.forEach((g, idx) => {{
-    const div = document.createElement('div'); div.className = 'wire-item';
-    div.innerHTML = `<span>#${{idx+1}} ${{g.type}} (tag ${{g.tag ?? '-'}})</span><button onclick="removeGeom(${{idx}})">x</button>`;
-    wl.appendChild(div);
-  }});
+  currentProject.geometry.forEach((g, idx) => {{ const div = document.createElement('div'); div.className = 'wire-item'; div.innerHTML = `<span>#${{idx+1}} ${{g.type}} (tag ${{g.tag ?? '-'}})</span><button onclick="removeGeom(${{idx}})">x</button>`; wl.appendChild(div); }});
 }}
 function setParam(k, v){{ pushUndo(); const n = Number(v); currentProject.parameters[k] = Number.isFinite(n) ? n : v; }}
 function removeGeom(idx){{ pushUndo(); currentProject.geometry.splice(idx, 1); renderInspector(); draw(); }}
 function addWire(){{
-  pushUndo();
-  const tag = currentProject.geometry.length + 1;
+  pushUndo(); const tag = currentProject.geometry.length + 1;
   const parseV = s => {{ const n = Number(s); return Number.isFinite(n) ? n : s; }};
-  currentProject.geometry.push({{
-    type: 'wire', tag, segments: Number(document.getElementById('w-segs').value) || 11,
-    start: {{ x: parseV(document.getElementById('w-x1').value), y: parseV(document.getElementById('w-y1').value), z: parseV(document.getElementById('w-z1').value) }},
-    end: {{ x: parseV(document.getElementById('w-x2').value), y: parseV(document.getElementById('w-y2').value), z: parseV(document.getElementById('w-z2').value) }},
-    radius: 0.001
-  }});
+  currentProject.geometry.push({{ type: 'wire', tag, segments: Number(document.getElementById('w-segs').value) || 11, start: {{ x: parseV(document.getElementById('w-x1').value), y: parseV(document.getElementById('w-y1').value), z: parseV(document.getElementById('w-z1').value) }}, end: {{ x: parseV(document.getElementById('w-x2').value), y: parseV(document.getElementById('w-y2').value), z: parseV(document.getElementById('w-z2').value) }}, radius: 0.001 }});
   renderInspector(); draw();
 }}
 async function loadTemplates(){{
@@ -188,30 +223,42 @@ async function loadSelectedTemplate(){{
   currentProject = await (await fetch('/api/v1/templates/build', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify({{ template: id, freq_mhz: freq }}) }})).json();
   renderInspector(); draw();
 }}
-async function runSolve(){{
+function syncFreq(){{
   currentProject.frequency.start_mhz = Number(document.getElementById('freq-input').value) || 300.0;
-  document.getElementById('status-text').textContent = 'Solving...';
-  const lint = await (await fetch('/api/v1/lint', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify(currentProject) }})).json();
-  document.getElementById('lint-box').textContent = `${{lint.segment_count}} segs, ${{lint.diagnostics.length}} diagnostic(s)`;
-  const resp = await fetch('/api/v1/jobs/solve', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify({{ project: currentProject, freq_mhz: currentProject.frequency.start_mhz, include_far_field: true }}) }});
-  const {{ job_id }} = await resp.json();
-  for(let k=0;k<80;k++){{
+  currentProject.frequency.step_mhz = Number(document.getElementById('step-input').value) || 5.0;
+  currentProject.frequency.count = Math.max(1, Number(document.getElementById('count-input').value) || 1);
+}}
+async function pollJob(job_id){{
+  for(let k=0;k<100;k++){{
     const jr = await (await fetch('/api/v1/jobs/' + job_id)).json();
-    if(jr.status === 'completed'){{
-      const r = jr.output.result; const z = r.feedpoints[0].impedance;
-      document.getElementById('res-z').textContent = `${{z.re.toFixed(2)}} ${{z.im>=0?'+':'-'}} j${{Math.abs(z.im).toFixed(2)}} Ω`;
-      const gr = ((z.re-50)*(z.re+50)+z.im*z.im)/((z.re+50)**2+z.im**2);
-      const gi = (2*50*z.im)/((z.re+50)**2+z.im**2);
-      const g = Math.min(0.9999, Math.hypot(gr, gi));
-      document.getElementById('res-swr').textContent = ((1+g)/(1-g)).toFixed(2);
-      document.getElementById('res-backend').textContent = r.backend;
-      document.getElementById('res-prec').textContent = r.precision;
-      document.getElementById('res-res').textContent = r.linear_residual.toExponential(2);
-      document.getElementById('status-text').textContent = 'Solve complete';
-      return;
-    }}
+    if(jr.status === 'completed' || jr.status === 'failed') return jr;
     await new Promise(r => setTimeout(r, 30));
   }}
+  return null;
+}}
+async function runSolve(){{
+  syncFreq(); document.getElementById('status-text').textContent = 'Solving...';
+  const lint = await (await fetch('/api/v1/lint', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify(currentProject) }})).json();
+  document.getElementById('lint-box').textContent = `${{lint.segment_count}} segs, ${{lint.diagnostics.length}} diagnostic(s)`;
+  const {{ job_id }} = await (await fetch('/api/v1/jobs/solve', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify({{ project: currentProject, freq_mhz: currentProject.frequency.start_mhz, include_far_field: true }}) }})).json();
+  const jr = await pollJob(job_id);
+  if(jr && jr.status === 'completed'){{ const r = jr.output.result; const z = r.feedpoints[0].impedance; lastFarField = jr.output.far_field;
+    document.getElementById('res-z').textContent = `${{z.re.toFixed(2)}} ${{z.im>=0?'+':'-'}} j${{Math.abs(z.im).toFixed(2)}} Ω`;
+    const gr = ((z.re-50)*(z.re+50)+z.im*z.im)/((z.re+50)**2+z.im**2), gi = (2*50*z.im)/((z.re+50)**2+z.im**2);
+    const g = Math.min(0.9999, Math.hypot(gr, gi));
+    document.getElementById('res-swr').textContent = ((1+g)/(1-g)).toFixed(2);
+    document.getElementById('res-gain').textContent = lastFarField ? `${{lastFarField.peak_gain_dbi.toFixed(2)}} dBi` : '--';
+    document.getElementById('res-backend').textContent = `${{r.backend}} / ${{r.precision}}`;
+    document.getElementById('res-res').textContent = r.linear_residual.toExponential(2);
+    document.getElementById('status-text').textContent = 'Solve complete';
+    draw(); drawPolar();
+  }}
+}}
+async function runSweep(){{
+  syncFreq(); document.getElementById('status-text').textContent = 'Sweeping...';
+  const {{ job_id }} = await (await fetch('/api/v1/jobs/sweep', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify({{ project: currentProject, z0_ohm: 50.0 }}) }})).json();
+  const jr = await pollJob(job_id);
+  if(jr && jr.status === 'completed'){{ lastSweep = jr.output.result; drawSmith(); document.getElementById('status-text').textContent = `Sweep complete (${{lastSweep.points.length}} pts)`; }}
 }}
 loadTemplates(); renderInspector(); resize();
 </script>

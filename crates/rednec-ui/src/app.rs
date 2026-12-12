@@ -65,7 +65,10 @@ main {{ position: relative; background: #0a0909; overflow: hidden; }}
 .metric strong {{ color: var(--text-primary); font-family: ui-monospace, SFMono-Regular, monospace; }}
 .row {{ display: flex; gap: 6px; margin-bottom: 6px; align-items: center; }}
 .row input, .row select {{ width: 100%; }}
-.wire-item {{ display:flex; justify-content:space-between; align-items:center; padding: 5px 8px; background: var(--bg-elevated); border: 1px solid var(--border-umber); border-radius: 5px; margin-bottom: 4px; font-size: 12px; }}
+.wire-item {{ display:flex; justify-content:space-between; align-items:center; padding: 5px 8px; background: var(--bg-elevated); border: 1px solid var(--border-umber); border-radius: 5px; margin-bottom: 4px; font-size: 12px; gap: 6px; }}
+.wire-item-main {{ flex: 1; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }}
+.wire-item-main:hover {{ color: var(--accent-crimson-hover); }}
+.wire-item-sub {{ display: block; font-size: 10px; color: var(--text-muted); }}
 .plot-box {{ background: var(--bg-primary); border: 1px solid var(--border-umber); border-radius: 6px; padding: 6px; margin-top: 6px; }}
 .plot-canvas {{ width: 100%; height: 170px; display: block; }}
 .solver-status-panel {{ grid-column: 1 / -1; background: var(--bg-surface); border-top: 1px solid var(--border-umber); padding: 10px 16px; display: grid; grid-template-columns: 1.5fr 1fr; gap: 20px; align-items: center; }}
@@ -150,6 +153,7 @@ footer {{ grid-column: 1 / -1; background: var(--bg-surface); border-top: 1px so
         <button class="menu-action" onclick="togglePane('variables')"><span>Variables</span><span id="chk-pane-variables">&#10003;</span></button>
         <button class="menu-action" onclick="togglePane('draw')"><span>Draw</span><span id="chk-pane-draw">&#10003;</span></button>
         <button class="menu-action" onclick="togglePane('elements')"><span>Element Table</span><span id="chk-pane-elements">&#10003;</span></button>
+        <button class="menu-action" onclick="togglePane('excitations')"><span>Excitations</span><span id="chk-pane-excitations">&#10003;</span></button>
         <div class="menu-sep"></div>
         <button class="menu-action" onclick="togglePane('viewport')"><span>Viewport</span><span id="chk-pane-viewport">&#10003;</span></button>
         <div class="menu-sep"></div>
@@ -212,8 +216,12 @@ footer {{ grid-column: 1 / -1; background: var(--bg-surface); border-top: 1px so
       <div class="row"><input id="w-segs" type="number" value="11" title="Segments"/><button onclick="addWire()">+ Wire</button></div>
     </section>
     <section class="panel-card" id="pane-elements">
-      <div class="panel-title">Element Table</div>
+      <div class="panel-title"><span>Element Table</span><span style="font-size:10px;text-transform:none;font-weight:400;">Click to edit</span></div>
       <div id="wire-list"></div>
+    </section>
+    <section class="panel-card" id="pane-excitations">
+      <div class="panel-title"><span>Excitations</span><button id="btn-add-excitation" onclick="openExcitationEditor(-1)">+ Source</button></div>
+      <div id="excitation-list"></div>
     </section>
   </aside>
   <main id="pane-viewport">
@@ -392,6 +400,37 @@ footer {{ grid-column: 1 / -1; background: var(--bg-surface); border-top: 1px so
   </div>
 </div>
 
+<!-- Element Properties Editor Modal -->
+<div class="modal-backdrop" id="modal-element-editor">
+  <div class="modal">
+    <h2 id="elem-modal-title">Edit Element Properties</h2>
+    <div id="elem-editor-fields"></div>
+    <div class="modal-actions">
+      <button onclick="closeModals()">Cancel</button>
+      <button class="primary" onclick="saveElementEditor()">Apply Changes</button>
+    </div>
+  </div>
+</div>
+
+<!-- Excitation Properties Editor Modal -->
+<div class="modal-backdrop" id="modal-excitation-editor">
+  <div class="modal">
+    <h2 id="ex-modal-title">Configure Excitation</h2>
+    <label>Source Type</label>
+    <select id="ex-type" style="width:100%" onchange="renderExcitationTypeFields()">
+      <option value="voltage_source">Voltage Source (EX 0)</option>
+      <option value="current_slope_source">Current-Slope Source (EX 5)</option>
+      <option value="plane_wave">Incident Plane Wave (EX 1)</option>
+      <option value="elementary_current">Elementary Current Source (EX 4)</option>
+    </select>
+    <div id="ex-editor-fields"></div>
+    <div class="modal-actions">
+      <button onclick="closeModals()">Cancel</button>
+      <button class="primary" onclick="saveExcitationEditor()">Save Excitation</button>
+    </div>
+  </div>
+</div>
+
 <!-- Legal Statement Modal -->
 <div class="modal-backdrop" id="modal-legal">
   <div class="modal">
@@ -412,8 +451,10 @@ let yaw = 0.78, pitch = 0.45, dist = 2.4, dragging = false, lx = 0, ly = 0;
 let undoStack = [], redoStack = [], lastFarField = null, lastSweep = null, lastSolve = null, lastNearField = null;
 let currentProjectId = null;
 let inspectPassed = false;
+let editingElementIdx = -1;
+let editingExcitationIdx = -1;
 let paneVisibility = {{
-  freq: true, overlay: true, variables: true, draw: true, elements: true,
+  freq: true, overlay: true, variables: true, draw: true, elements: true, excitations: true,
   viewport: true,
   feedpoint: true, patternAnalysis: true, plots: true, messages: true,
   status: true
@@ -442,7 +483,8 @@ document.querySelectorAll('.modal-backdrop').forEach(el => el.addEventListener('
 
 const PANE_MAP = [
   ['freq', 'pane-freq'], ['overlay', 'pane-overlay'], ['variables', 'pane-variables'],
-  ['draw', 'pane-draw'], ['elements', 'pane-elements'], ['viewport', 'pane-viewport'],
+  ['draw', 'pane-draw'], ['elements', 'pane-elements'], ['excitations', 'pane-excitations'],
+  ['viewport', 'pane-viewport'],
   ['feedpoint', 'pane-feedpoint'], ['patternAnalysis', 'pane-pattern-analysis'],
   ['plots', 'pane-plots'], ['messages', 'pane-messages'], ['status', 'pane-status']
 ];
@@ -454,7 +496,7 @@ function applyPaneLayout(){{
     const chk = document.getElementById('chk-pane-' + key);
     if(chk) chk.innerHTML = vis ? '&#10003;' : '';
   }}
-  const leftVis = paneVisibility.freq || paneVisibility.overlay || paneVisibility.variables || paneVisibility.draw || paneVisibility.elements;
+  const leftVis = paneVisibility.freq || paneVisibility.overlay || paneVisibility.variables || paneVisibility.draw || paneVisibility.elements || paneVisibility.excitations;
   const midVis = paneVisibility.viewport;
   const rightVis = paneVisibility.feedpoint || paneVisibility.patternAnalysis || paneVisibility.plots || paneVisibility.messages;
   document.getElementById('col-left').classList.toggle('pane-hidden', !leftVis);
@@ -768,7 +810,228 @@ function renderInspector(){{
   const pl = document.getElementById('param-list'); pl.innerHTML = '';
   for(const [k,v] of Object.entries(currentProject.parameters || {{}})){{ const div = document.createElement('div'); div.className = 'row'; div.innerHTML = `<span style="min-width:85px;font-size:12px;color:var(--text-secondary)">${{k}}</span><input value="${{v}}" onchange="setParam('${{k}}', this.value)"/>`; pl.appendChild(div); }}
   const wl = document.getElementById('wire-list'); wl.innerHTML = '';
-  currentProject.geometry.forEach((g, idx) => {{ const div = document.createElement('div'); div.className = 'wire-item'; div.innerHTML = `<span>#${{idx+1}} ${{g.type}} (tag ${{g.tag ?? '-'}})</span><button onclick="removeGeom(${{idx}})">x</button>`; wl.appendChild(div); }});
+  currentProject.geometry.forEach((g, idx) => {{
+    const div = document.createElement('div'); div.className = 'wire-item';
+    const summary = formatElementSummary(g);
+    div.innerHTML = `<div class="wire-item-main" onclick="openElementEditor(${{idx}})" title="Click to edit element properties"><strong>#${{idx+1}} ${{g.type}}</strong> (tag ${{g.tag ?? '-'}})<span class="wire-item-sub">${{summary}}</span></div><button onclick="openElementEditor(${{idx}})" title="Edit">Edit</button><button onclick="removeGeom(${{idx}})" title="Remove">x</button>`;
+    wl.appendChild(div);
+  }});
+  renderExcitations();
+}}
+function formatElementSummary(g){{
+  if(g.type === 'wire') return `${{g.segments}} segs, r=${{g.radius}}`;
+  if(g.type === 'arc') return `${{g.segments}} segs, R=${{g.arc_radius}}`;
+  if(g.type === 'helix') return `${{g.segments}} segs, L=${{g.total_length}}`;
+  if(g.type === 'transform') return `repeat=${{g.repeat_count}}, dTag=${{g.tag_increment}}`;
+  if(g.type === 'reflect') return `X:${{g.reflect_x?1:0}} Y:${{g.reflect_y?1:0}} Z:${{g.reflect_z?1:0}}`;
+  if(g.type === 'scale') return `factor=${{g.factor}}`;
+  return '';
+}}
+function parseExprOrNum(raw){{
+  const s = String(raw ?? '').trim();
+  const n = Number(s);
+  return (s !== '' && Number.isFinite(n)) ? n : s;
+}}
+function openElementEditor(idx){{
+  const g = currentProject.geometry[idx];
+  if(!g) return;
+  editingElementIdx = idx;
+  document.getElementById('elem-modal-title').textContent = `Edit Element #${{idx + 1}} (${{g.type}})`;
+  const box = document.getElementById('elem-editor-fields');
+  if(g.type === 'wire'){{
+    box.innerHTML = `
+      <div class="row"><div style="flex:1"><label>Tag</label><input id="el-tag" type="number" value="${{g.tag}}"/></div><div style="flex:1"><label>Segments</label><input id="el-segs" type="number" min="1" value="${{g.segments}}"/></div><div style="flex:1"><label>Radius (m)</label><input id="el-rad" value="${{g.radius}}"/></div></div>
+      <label>Start Point (x1, y1, z1)</label>
+      <div class="row"><input id="el-x1" value="${{g.start.x}}"/><input id="el-y1" value="${{g.start.y}}"/><input id="el-z1" value="${{g.start.z}}"/></div>
+      <label>End Point (x2, y2, z2)</label>
+      <div class="row"><input id="el-x2" value="${{g.end.x}}"/><input id="el-y2" value="${{g.end.y}}"/><input id="el-z2" value="${{g.end.z}}"/></div>
+      <div class="row"><div style="flex:1"><label>Length Taper Ratio (opt)</label><input id="el-lrat" value="${{g.length_ratio ?? ''}}" placeholder="1.0"/></div><div style="flex:1"><label>Radius Taper Ratio (opt)</label><input id="el-rrat" value="${{g.radius_ratio ?? ''}}" placeholder="1.0"/></div></div>`;
+  }} else if(g.type === 'arc'){{
+    box.innerHTML = `
+      <div class="row"><div style="flex:1"><label>Tag</label><input id="el-tag" type="number" value="${{g.tag}}"/></div><div style="flex:1"><label>Segments</label><input id="el-segs" type="number" min="1" value="${{g.segments}}"/></div></div>
+      <div class="row"><div style="flex:1"><label>Arc Radius</label><input id="el-arad" value="${{g.arc_radius}}"/></div><div style="flex:1"><label>Wire Radius</label><input id="el-rad" value="${{g.wire_radius}}"/></div></div>
+      <div class="row"><div style="flex:1"><label>Start Angle (deg)</label><input id="el-a1" value="${{g.start_angle_deg}}"/></div><div style="flex:1"><label>End Angle (deg)</label><input id="el-a2" value="${{g.end_angle_deg}}"/></div></div>`;
+  }} else if(g.type === 'helix'){{
+    box.innerHTML = `
+      <div class="row"><div style="flex:1"><label>Tag</label><input id="el-tag" type="number" value="${{g.tag}}"/></div><div style="flex:1"><label>Segments</label><input id="el-segs" type="number" min="1" value="${{g.segments}}"/></div><div style="flex:1"><label>Wire Radius</label><input id="el-rad" value="${{g.wire_radius}}"/></div></div>
+      <div class="row"><div style="flex:1"><label>Spacing</label><input id="el-sp" value="${{g.spacing}}"/></div><div style="flex:1"><label>Total Length</label><input id="el-hl" value="${{g.total_length}}"/></div></div>
+      <div class="row"><div style="flex:1"><label>Rx Start</label><input id="el-rx1" value="${{g.radius_x_start}}"/></div><div style="flex:1"><label>Ry Start</label><input id="el-ry1" value="${{g.radius_y_start}}"/></div></div>
+      <div class="row"><div style="flex:1"><label>Rx End</label><input id="el-rx2" value="${{g.radius_x_end}}"/></div><div style="flex:1"><label>Ry End</label><input id="el-ry2" value="${{g.radius_y_end}}"/></div></div>`;
+  }} else if(g.type === 'transform'){{
+    box.innerHTML = `
+      <div class="row"><div style="flex:1"><label>Tag Increment</label><input id="el-tinc" type="number" value="${{g.tag_increment}}"/></div><div style="flex:1"><label>Repeat Count</label><input id="el-rep" type="number" value="${{g.repeat_count}}"/></div><div style="flex:1"><label>Start Tag</label><input id="el-stag" type="number" value="${{g.start_tag ?? 0}}"/></div></div>
+      <label>Rotate (deg X, Y, Z)</label>
+      <div class="row"><input id="el-rx" value="${{g.rotate_deg.x}}"/><input id="el-ry" value="${{g.rotate_deg.y}}"/><input id="el-rz" value="${{g.rotate_deg.z}}"/></div>
+      <label>Translate (m X, Y, Z)</label>
+      <div class="row"><input id="el-tx" value="${{g.translate.x}}"/><input id="el-ty" value="${{g.translate.y}}"/><input id="el-tz" value="${{g.translate.z}}"/></div>`;
+  }} else if(g.type === 'reflect'){{
+    box.innerHTML = `
+      <label>Tag Increment</label><input id="el-tinc" type="number" style="width:100%" value="${{g.tag_increment}}"/>
+      <div class="row" style="margin-top:10px;">
+        <label style="display:flex;align-items:center;gap:6px;margin:0;"><input id="el-refx" type="checkbox" ${{g.reflect_x ? 'checked' : ''}}/> Reflect X</label>
+        <label style="display:flex;align-items:center;gap:6px;margin:0;"><input id="el-refy" type="checkbox" ${{g.reflect_y ? 'checked' : ''}}/> Reflect Y</label>
+        <label style="display:flex;align-items:center;gap:6px;margin:0;"><input id="el-refz" type="checkbox" ${{g.reflect_z ? 'checked' : ''}}/> Reflect Z</label>
+      </div>`;
+  }} else if(g.type === 'scale'){{
+    box.innerHTML = `<label>Scale Factor</label><input id="el-sf" style="width:100%" value="${{g.factor}}"/>`;
+  }}
+  openModal('modal-element-editor');
+}}
+function saveElementEditor(){{
+  const g = currentProject.geometry[editingElementIdx];
+  if(!g) return;
+  pushUndo();
+  if(g.type === 'wire'){{
+    g.tag = Math.max(0, Number(document.getElementById('el-tag').value) || 1);
+    g.segments = Math.max(1, Number(document.getElementById('el-segs').value) || 1);
+    g.radius = parseExprOrNum(document.getElementById('el-rad').value);
+    g.start = {{ x: parseExprOrNum(document.getElementById('el-x1').value), y: parseExprOrNum(document.getElementById('el-y1').value), z: parseExprOrNum(document.getElementById('el-z1').value) }};
+    g.end = {{ x: parseExprOrNum(document.getElementById('el-x2').value), y: parseExprOrNum(document.getElementById('el-y2').value), z: parseExprOrNum(document.getElementById('el-z2').value) }};
+    const lr = document.getElementById('el-lrat').value.trim();
+    const rr = document.getElementById('el-rrat').value.trim();
+    g.length_ratio = lr ? parseExprOrNum(lr) : null;
+    g.radius_ratio = rr ? parseExprOrNum(rr) : null;
+  }} else if(g.type === 'arc'){{
+    g.tag = Math.max(0, Number(document.getElementById('el-tag').value) || 1);
+    g.segments = Math.max(1, Number(document.getElementById('el-segs').value) || 1);
+    g.arc_radius = parseExprOrNum(document.getElementById('el-arad').value);
+    g.wire_radius = parseExprOrNum(document.getElementById('el-rad').value);
+    g.start_angle_deg = parseExprOrNum(document.getElementById('el-a1').value);
+    g.end_angle_deg = parseExprOrNum(document.getElementById('el-a2').value);
+  }} else if(g.type === 'helix'){{
+    g.tag = Math.max(0, Number(document.getElementById('el-tag').value) || 1);
+    g.segments = Math.max(1, Number(document.getElementById('el-segs').value) || 1);
+    g.wire_radius = parseExprOrNum(document.getElementById('el-rad').value);
+    g.spacing = parseExprOrNum(document.getElementById('el-sp').value);
+    g.total_length = parseExprOrNum(document.getElementById('el-hl').value);
+    g.radius_x_start = parseExprOrNum(document.getElementById('el-rx1').value);
+    g.radius_y_start = parseExprOrNum(document.getElementById('el-ry1').value);
+    g.radius_x_end = parseExprOrNum(document.getElementById('el-rx2').value);
+    g.radius_y_end = parseExprOrNum(document.getElementById('el-ry2').value);
+  }} else if(g.type === 'transform'){{
+    g.tag_increment = Math.max(0, Number(document.getElementById('el-tinc').value) || 0);
+    g.repeat_count = Math.max(0, Number(document.getElementById('el-rep').value) || 0);
+    g.start_tag = Math.max(0, Number(document.getElementById('el-stag').value) || 0);
+    g.rotate_deg = {{ x: parseExprOrNum(document.getElementById('el-rx').value), y: parseExprOrNum(document.getElementById('el-ry').value), z: parseExprOrNum(document.getElementById('el-rz').value) }};
+    g.translate = {{ x: parseExprOrNum(document.getElementById('el-tx').value), y: parseExprOrNum(document.getElementById('el-ty').value), z: parseExprOrNum(document.getElementById('el-tz').value) }};
+  }} else if(g.type === 'reflect'){{
+    g.tag_increment = Math.max(0, Number(document.getElementById('el-tinc').value) || 0);
+    g.reflect_x = document.getElementById('el-refx').checked;
+    g.reflect_y = document.getElementById('el-refy').checked;
+    g.reflect_z = document.getElementById('el-refz').checked;
+  }} else if(g.type === 'scale'){{
+    g.factor = parseExprOrNum(document.getElementById('el-sf').value);
+  }}
+  closeModals(); renderInspector(); draw();
+  logMessage('info', `Updated element #${{editingElementIdx + 1}} (${{g.type}})`);
+}}
+function renderExcitations(){{
+  const list = document.getElementById('excitation-list');
+  if(!list) return;
+  list.innerHTML = '';
+  const exs = currentProject.excitations || [];
+  if(!exs.length){{
+    list.innerHTML = '<div style="font-size:12px;color:var(--text-muted);padding:4px 0;">No excitations configured</div>';
+    return;
+  }}
+  exs.forEach((ex, idx) => {{
+    const div = document.createElement('div'); div.className = 'wire-item';
+    let title = ex.type, detail = '';
+    if(ex.type === 'voltage_source' || ex.type === 'current_slope_source'){{
+      const v = ex.voltage || {{ re: 1, im: 0 }};
+      title = ex.type === 'voltage_source' ? `V-Source (Tag ${{ex.tag}}, Seg ${{ex.segment}})` : `I-Slope (Tag ${{ex.tag}}, Seg ${{ex.segment}})`;
+      detail = `V = ${{Number(v.re).toFixed(2)}} ${{Number(v.im) >= 0 ? '+' : '-'}} j${{Math.abs(Number(v.im)).toFixed(2)}} V`;
+    }} else if(ex.type === 'plane_wave'){{
+      title = 'Plane Wave';
+      detail = `θ=${{ex.theta_deg}}° φ=${{ex.phi_deg}}° η=${{ex.eta_deg}}°`;
+    }} else if(ex.type === 'elementary_current'){{
+      title = 'Elementary Current';
+      detail = `M=${{ex.moment}} A·m`;
+    }}
+    div.innerHTML = `<div class="wire-item-main" onclick="openExcitationEditor(${{idx}})" title="Click to configure excitation"><strong>#${{idx+1}} ${{title}}</strong><span class="wire-item-sub">${{detail}}</span></div><button onclick="openExcitationEditor(${{idx}})">Edit</button><button onclick="removeExcitation(${{idx}})">x</button>`;
+    list.appendChild(div);
+  }});
+}}
+function openExcitationEditor(idx){{
+  editingExcitationIdx = idx;
+  const isNew = idx < 0 || !currentProject.excitations[idx];
+  const ex = isNew ? {{ type: 'voltage_source', tag: 1, segment: 1, voltage: {{ re: 1.0, im: 0.0 }} }} : currentProject.excitations[idx];
+  document.getElementById('ex-modal-title').textContent = isNew ? 'Add Excitation' : `Edit Excitation #${{idx + 1}}`;
+  document.getElementById('ex-type').value = ex.type;
+  renderExcitationTypeFields(ex);
+  openModal('modal-excitation-editor');
+}}
+function renderExcitationTypeFields(exOverride){{
+  const type = document.getElementById('ex-type').value;
+  const ex = exOverride || (editingExcitationIdx >= 0 ? currentProject.excitations[editingExcitationIdx] : {{}}) || {{}};
+  const box = document.getElementById('ex-editor-fields');
+  if(type === 'voltage_source' || type === 'current_slope_source'){{
+    const tagOpts = currentProject.geometry
+      .filter(g => g.tag !== undefined)
+      .map(g => `<option value="${{g.tag}}" ${{Number(ex.tag) === Number(g.tag) ? 'selected' : ''}}>Tag ${{g.tag}} (${{g.type}}, ${{g.segments ?? '?'}} segs)</option>`)
+      .join('');
+    const v = ex.voltage || {{ re: 1.0, im: 0.0 }};
+    box.innerHTML = `
+      <label>Source Element (Tag)</label>
+      <div class="row"><select id="ex-tag-sel" onchange="document.getElementById('ex-tag').value=this.value"><option value="">Custom tag...</option>${{tagOpts}}</select><input id="ex-tag" type="number" min="0" value="${{ex.tag ?? 1}}" style="max-width:90px"/></div>
+      <label>Segment Index (1-based within tag)</label>
+      <input id="ex-seg" type="number" min="1" style="width:100%" value="${{ex.segment ?? 1}}"/>
+      <div class="row"><div style="flex:1"><label>Voltage Real (V)</label><input id="ex-vre" type="number" step="0.1" value="${{v.re ?? 1.0}}"/></div><div style="flex:1"><label>Voltage Imag (V)</label><input id="ex-vim" type="number" step="0.1" value="${{v.im ?? 0.0}}"/></div></div>`;
+  }} else if(type === 'plane_wave'){{
+    box.innerHTML = `
+      <div class="row"><div style="flex:1"><label>Theta (deg)</label><input id="ex-th" type="number" step="1" value="${{ex.theta_deg ?? 90}}"/></div><div style="flex:1"><label>Phi (deg)</label><input id="ex-ph" type="number" step="1" value="${{ex.phi_deg ?? 0}}"/></div></div>
+      <div class="row"><div style="flex:1"><label>Eta Pol (deg)</label><input id="ex-eta" type="number" step="1" value="${{ex.eta_deg ?? 0}}"/></div><div style="flex:1"><label>Axial Ratio</label><input id="ex-ar" type="number" step="0.1" value="${{ex.axial_ratio ?? 0}}"/></div></div>`;
+  }} else {{
+    const pos = ex.position || [0, 0, 0];
+    box.innerHTML = `
+      <label>Position (x, y, z)</label>
+      <div class="row"><input id="ex-px" type="number" step="0.05" value="${{pos[0]}}"/><input id="ex-py" type="number" step="0.05" value="${{pos[1]}}"/><input id="ex-pz" type="number" step="0.05" value="${{pos[2]}}"/></div>
+      <div class="row"><div style="flex:1"><label>Theta (deg)</label><input id="ex-th" type="number" step="1" value="${{ex.theta_deg ?? 0}}"/></div><div style="flex:1"><label>Phi (deg)</label><input id="ex-ph" type="number" step="1" value="${{ex.phi_deg ?? 0}}"/></div><div style="flex:1"><label>Moment (A·m)</label><input id="ex-mom" type="number" step="0.1" value="${{ex.moment ?? 1.0}}"/></div></div>`;
+  }}
+}}
+function saveExcitationEditor(){{
+  const type = document.getElementById('ex-type').value;
+  let ex;
+  if(type === 'voltage_source' || type === 'current_slope_source'){{
+    ex = {{
+      type,
+      tag: Math.max(0, Number(document.getElementById('ex-tag').value) || 0),
+      segment: Math.max(1, Number(document.getElementById('ex-seg').value) || 1),
+      voltage: {{ re: Number(document.getElementById('ex-vre').value) || 0, im: Number(document.getElementById('ex-vim').value) || 0 }}
+    }};
+  }} else if(type === 'plane_wave'){{
+    ex = {{
+      type,
+      theta_deg: Number(document.getElementById('ex-th').value) || 0,
+      phi_deg: Number(document.getElementById('ex-ph').value) || 0,
+      eta_deg: Number(document.getElementById('ex-eta').value) || 0,
+      axial_ratio: Number(document.getElementById('ex-ar').value) || 0
+    }};
+  }} else {{
+    ex = {{
+      type,
+      position: [Number(document.getElementById('ex-px').value) || 0, Number(document.getElementById('ex-py').value) || 0, Number(document.getElementById('ex-pz').value) || 0],
+      theta_deg: Number(document.getElementById('ex-th').value) || 0,
+      phi_deg: Number(document.getElementById('ex-ph').value) || 0,
+      moment: Number(document.getElementById('ex-mom').value) || 1.0
+    }};
+  }}
+  pushUndo();
+  if(!currentProject.excitations) currentProject.excitations = [];
+  if(editingExcitationIdx < 0 || editingExcitationIdx >= currentProject.excitations.length){{
+    currentProject.excitations.push(ex);
+    logMessage('info', `Added excitation (${{type}})`);
+  }} else {{
+    currentProject.excitations[editingExcitationIdx] = ex;
+    logMessage('info', `Updated excitation #${{editingExcitationIdx + 1}} (${{type}})`);
+  }}
+  closeModals(); renderExcitations(); draw();
+}}
+function removeExcitation(idx){{
+  pushUndo();
+  currentProject.excitations.splice(idx, 1);
+  renderExcitations(); draw();
+  logMessage('info', `Removed excitation #${{idx + 1}}`);
 }}
 function setParam(k, v){{ pushUndo(); const n = Number(v); currentProject.parameters[k] = Number.isFinite(n) ? n : v; }}
 function removeGeom(idx){{ pushUndo(); currentProject.geometry.splice(idx, 1); renderInspector(); draw(); logMessage('info', `Removed element #${{idx + 1}}`); }}

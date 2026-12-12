@@ -64,6 +64,11 @@ mod tests {
         assert!(html.contains("pane-draw"));
         assert!(html.contains("pane-elements"));
         assert!(html.contains("Element Table"));
+        assert!(html.contains("pane-excitations"));
+        assert!(html.contains("modal-element-editor"));
+        assert!(html.contains("modal-excitation-editor"));
+        assert!(html.contains("openElementEditor"));
+        assert!(html.contains("openExcitationEditor"));
         assert!(html.contains("pane-feedpoint"));
         assert!(html.contains("Feedpoint Analysis"));
         assert!(html.contains("pane-pattern-analysis"));

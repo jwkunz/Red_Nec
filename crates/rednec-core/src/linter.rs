@@ -1,11 +1,13 @@
 //! Geometry validation linter enforcing NEC modeling guidelines.
 
+use std::collections::HashSet;
+
 use serde::{Deserialize, Serialize};
 
 use crate::error::CoreError;
 use crate::expr::SPEED_OF_LIGHT;
 use crate::geometry::{SegmentSoA, Vec3};
-use crate::project::{GroundModel, Project};
+use crate::project::{Excitation, GroundModel, Project};
 
 /// Severity of a geometry validation diagnostic.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -55,7 +57,7 @@ impl LintReport {
     }
 }
 
-/// Compiles and lints a [`Project`] at the highest configured frequency.
+/// Compiles and lints a [`Project`] (geometry + excitations) at the highest configured frequency.
 pub fn lint_project(project: &Project) -> Result<LintReport, CoreError> {
     let freqs = project.frequency.frequencies_mhz();
     let max_freq = freqs
@@ -63,12 +65,84 @@ pub fn lint_project(project: &Project) -> Result<LintReport, CoreError> {
         .fold(0.0_f64, |acc, f| if f > acc { f } else { acc });
     let freq_mhz = if max_freq > 0.0 { max_freq } else { 146.0 };
     let soa = project.compile_segments(freq_mhz)?;
-    Ok(lint_segments(
-        &soa,
-        freq_mhz,
-        &project.ground,
-        project.extended_kernel,
-    ))
+    let mut report = lint_segments(&soa, freq_mhz, &project.ground, project.extended_kernel);
+    lint_excitations(&soa, &project.excitations, &mut report);
+    Ok(report)
+}
+
+/// Validates excitations against the compiled [`SegmentSoA`] and appends diagnostics to `report`.
+pub fn lint_excitations(soa: &SegmentSoA, excitations: &[Excitation], report: &mut LintReport) {
+    if excitations.is_empty() {
+        report.diagnostics.push(Diagnostic {
+            code: "NO_EXCITATION".to_string(),
+            severity: Severity::Warning,
+            message: "Model has no excitations configured; add at least one source.".to_string(),
+            segments: Vec::new(),
+        });
+        return;
+    }
+
+    let mut excited_segments = HashSet::new();
+    for (idx, ex) in excitations.iter().enumerate() {
+        let ex_num = idx + 1;
+        match ex {
+            Excitation::VoltageSource {
+                tag,
+                segment,
+                voltage,
+            }
+            | Excitation::CurrentSlopeSource {
+                tag,
+                segment,
+                voltage,
+            } => {
+                if let Some(seg_idx) = soa.resolve_segment_index(*tag, *segment) {
+                    if !excited_segments.insert(seg_idx) {
+                        report.diagnostics.push(Diagnostic {
+                            code: "DUPLICATE_EXCITATION".to_string(),
+                            severity: Severity::Warning,
+                            message: format!(
+                                "Excitation #{ex_num} duplicates another source on tag {tag}, segment {segment}."
+                            ),
+                            segments: vec![seg_idx],
+                        });
+                    }
+                    if !voltage.re.is_finite() || !voltage.im.is_finite() || voltage.norm() <= 0.0 {
+                        report.diagnostics.push(Diagnostic {
+                            code: "ZERO_EXCITATION_VOLTAGE".to_string(),
+                            severity: Severity::Warning,
+                            message: format!(
+                                "Excitation #{ex_num} (tag {tag}, seg {segment}) has zero or non-finite voltage."
+                            ),
+                            segments: vec![seg_idx],
+                        });
+                    }
+                } else {
+                    report.diagnostics.push(Diagnostic {
+                        code: "INVALID_EXCITATION_SEGMENT".to_string(),
+                        severity: Severity::Error,
+                        message: format!(
+                            "Excitation #{ex_num} references nonexistent element/segment (tag={tag}, segment={segment})."
+                        ),
+                        segments: Vec::new(),
+                    });
+                }
+            }
+            Excitation::PlaneWave { .. } => {}
+            Excitation::ElementaryCurrent { moment, .. } => {
+                if !moment.is_finite() || moment.abs() <= 0.0 {
+                    report.diagnostics.push(Diagnostic {
+                        code: "ZERO_EXCITATION_MOMENT".to_string(),
+                        severity: Severity::Warning,
+                        message: format!(
+                            "Excitation #{ex_num} (elementary current) has zero or non-finite moment."
+                        ),
+                        segments: Vec::new(),
+                    });
+                }
+            }
+        }
+    }
 }
 
 /// Lints a compiled [`SegmentSoA`] against NEC modeling rules.
@@ -397,9 +471,60 @@ mod tests {
             length_ratio: None,
             radius_ratio: None,
         });
+        proj.excitations.push(Excitation::VoltageSource {
+            tag: 1,
+            segment: 6,
+            voltage: num_complex::Complex64::new(1.0, 0.0),
+        });
         let report = lint_project(&proj).unwrap();
         assert!(!report.has_errors());
         assert_eq!(report.warning_count(), 0);
+    }
+
+    #[test]
+    fn detects_missing_and_invalid_excitations() {
+        let mut proj = Project {
+            frequency: FrequencySpec {
+                start_mhz: 300.0,
+                step_mhz: 0.0,
+                count: 1,
+                multiplicative: false,
+            },
+            ..Project::default()
+        };
+        proj.geometry.push(GeometryCommand::Wire {
+            tag: 1,
+            segments: 11,
+            start: ExprVec3::new(0.0, 0.0, -0.25),
+            end: ExprVec3::new(0.0, 0.0, 0.25),
+            radius: ExprValue::num(0.001),
+            length_ratio: None,
+            radius_ratio: None,
+        });
+        let report_no_ex = lint_project(&proj).unwrap();
+        assert!(report_no_ex
+            .diagnostics
+            .iter()
+            .any(|d| d.code == "NO_EXCITATION"));
+
+        proj.excitations.push(Excitation::VoltageSource {
+            tag: 99,
+            segment: 1,
+            voltage: num_complex::Complex64::new(1.0, 0.0),
+        });
+        proj.excitations.push(Excitation::VoltageSource {
+            tag: 1,
+            segment: 6,
+            voltage: num_complex::Complex64::new(0.0, 0.0),
+        });
+        let report_bad = lint_project(&proj).unwrap();
+        let codes: Vec<&str> = report_bad
+            .diagnostics
+            .iter()
+            .map(|d| d.code.as_str())
+            .collect();
+        assert!(codes.contains(&"INVALID_EXCITATION_SEGMENT"));
+        assert!(codes.contains(&"ZERO_EXCITATION_VOLTAGE"));
     }
 
     #[test]

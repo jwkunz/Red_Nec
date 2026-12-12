@@ -19,7 +19,7 @@ pub use export::{
 };
 pub use expr::{eval_expression, EvalContext, ExprValue, SPEED_OF_LIGHT};
 pub use geometry::{compile_geometry, ExprVec3, GeometryCommand, SegmentSoA, Vec3};
-pub use linter::{lint_project, lint_segments, Diagnostic, LintReport, Severity};
+pub use linter::{lint_excitations, lint_project, lint_segments, Diagnostic, LintReport, Severity};
 pub use mesh::{parse_obj, parse_stl_ascii, SurfacePatch, TriMesh};
 pub use nec::{export_nec, parse_nec};
 pub use project::{

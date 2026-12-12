@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::SolverError;
 use crate::linalg::{DenseMatrix, LuFactorization};
+use crate::loads::{apply_loads_to_matrix, assemble_port_networks, compute_segment_loads};
 
 /// Vacuum permittivity (F/m).
 pub const EPS0: f64 = 8.854_187_812_8e-12;
@@ -540,6 +541,7 @@ pub fn reconstruct_segment_currents(
 }
 
 /// Solves a [`Project`] in free space at `freq_mhz` using `Strict f64` CPU LU.
+/// Supports lumped/distributed loads (`LD`), transmission lines (`TL`), and 2-port networks (`NT`).
 pub fn solve_free_space(project: &Project, freq_mhz: f64) -> Result<SolveResult, SolverError> {
     if freq_mhz <= 0.0 || !freq_mhz.is_finite() {
         return Err(SolverError::InvalidFrequency(freq_mhz));
@@ -555,21 +557,40 @@ pub fn solve_free_space(project: &Project, freq_mhz: f64) -> Result<SolveResult,
         ));
     }
 
-    let z_mat = assemble_free_space_matrix(&soa, &bases, freq_mhz, project.extended_kernel);
+    let mut z_mat = assemble_free_space_matrix(&soa, &bases, freq_mhz, project.extended_kernel);
+    let seg_loads = compute_segment_loads(&soa, &project.loads, freq_mhz);
+    apply_loads_to_matrix(&mut z_mat, &bases, &seg_loads);
+
     let AssembledRhs {
         rhs,
         voltage_sources,
     } = assemble_rhs(&soa, &bases, &project.excitations, freq_mhz)?;
 
-    let lu = LuFactorization::factorize(&z_mat)?;
-    let basis_currents = lu.solve(&rhs);
-    let linear_residual = z_mat.relative_residual(&basis_currents, &rhs);
+    let port_net = assemble_port_networks(
+        &soa,
+        &project.transmission_lines,
+        &project.networks,
+        freq_mhz,
+    )?;
+
+    let (basis_currents, linear_residual, port_net_currents) = if port_net.is_empty() {
+        let lu = LuFactorization::factorize(&z_mat)?;
+        let sol = lu.solve(&rhs);
+        let res = z_mat.relative_residual(&sol, &rhs);
+        (sol, res, Vec::new())
+    } else {
+        solve_with_port_networks(&z_mat, &bases, &rhs, &voltage_sources, &port_net)?
+    };
+
     let currents = reconstruct_segment_currents(soa.len(), &bases, &basis_currents);
 
     let mut feedpoints = Vec::with_capacity(voltage_sources.len());
     let mut input_power_watts = 0.0;
     for (idx, voltage) in voltage_sources {
-        let current = currents[idx];
+        let mut current = currents[idx];
+        if let Some((_, i_net)) = port_net_currents.iter().find(|&&(seg, _)| seg == idx) {
+            current += *i_net;
+        }
         let impedance = if current.norm_sqr() > 1e-30 {
             voltage / current
         } else {
@@ -605,6 +626,96 @@ pub fn solve_free_space(project: &Project, freq_mhz: f64) -> Result<SolveResult,
         backend: "cpu-rayon-lu".to_string(),
         precision: "strict-f64".to_string(),
     })
+}
+
+/// Augmented-system solution result when `TL`/`NT` port networks are present.
+type PortSolveOutput = (Vec<Complex64>, f64, Vec<(usize, Complex64)>);
+
+/// Solves the coupled antenna + multi-port admittance network system.
+fn solve_with_port_networks(
+    z_mat: &DenseMatrix,
+    bases: &[RooftopBasis],
+    rhs: &[Complex64],
+    voltage_sources: &[(usize, Complex64)],
+    port_net: &crate::loads::PortNetworkSystem,
+) -> Result<PortSolveOutput, SolverError> {
+    let m = bases.len();
+    let k = port_net.port_count();
+    let dim = m + k;
+    let mut aug = DenseMatrix::zeros(dim);
+    let mut aug_rhs = vec![Complex64::new(0.0, 0.0); dim];
+
+    for r in 0..m {
+        aug_rhs[r] = rhs[r];
+        for c in 0..m {
+            aug.set(r, c, z_mat.get(r, c));
+        }
+    }
+
+    let mut port_v_source: Vec<Option<Complex64>> = vec![None; k];
+    for (p_idx, &seg) in port_net.port_segments.iter().enumerate() {
+        let mut v_sum = Complex64::new(0.0, 0.0);
+        let mut has_src = false;
+        for &(s_idx, v) in voltage_sources {
+            if s_idx == seg {
+                v_sum += v;
+                has_src = true;
+            }
+        }
+        if has_src {
+            port_v_source[p_idx] = Some(v_sum);
+        }
+    }
+
+    for (p_idx, &seg) in port_net.port_segments.iter().enumerate() {
+        for (b_idx, bp) in bases.iter().enumerate() {
+            let mut c_val = 0.0;
+            if bp.seg_plus == seg {
+                c_val += 0.5 * bp.sign_plus;
+            }
+            if bp.seg_minus == seg {
+                c_val += 0.5 * bp.sign_minus;
+            }
+            if c_val != 0.0 {
+                aug.add_assign(b_idx, m + p_idx, Complex64::new(-c_val, 0.0));
+                if let Some(v_src) = port_v_source[p_idx] {
+                    aug_rhs[b_idx] -= Complex64::new(c_val, 0.0) * v_src;
+                }
+                if port_v_source[p_idx].is_none() {
+                    aug.add_assign(m + p_idx, b_idx, Complex64::new(c_val, 0.0));
+                }
+            }
+        }
+    }
+
+    for (p_idx, v_src_opt) in port_v_source.iter().enumerate() {
+        if let Some(v_src) = v_src_opt {
+            aug.set(m + p_idx, m + p_idx, Complex64::new(1.0, 0.0));
+            aug_rhs[m + p_idx] = *v_src;
+        } else {
+            for q_idx in 0..k {
+                aug.set(m + p_idx, m + q_idx, port_net.y_get(p_idx, q_idx));
+            }
+        }
+    }
+
+    let lu = LuFactorization::factorize(&aug)?;
+    let sol = lu.solve(&aug_rhs);
+    let residual = aug.relative_residual(&sol, &aug_rhs);
+
+    let basis_currents = sol[..m].to_vec();
+    let port_voltages = &sol[m..];
+
+    let mut port_net_currents = Vec::with_capacity(k);
+    for (p_idx, &seg) in port_net.port_segments.iter().enumerate() {
+        let mut i_net = Complex64::new(0.0, 0.0);
+        for (q_idx, &vq) in port_voltages.iter().enumerate() {
+            i_net += port_net.y_get(p_idx, q_idx) * vq;
+        }
+        port_net_currents.push((seg, i_net));
+    }
+
+    Ok((basis_currents, residual, port_net_currents))
 }
 
 #[cfg(test)]
@@ -694,5 +805,113 @@ mod tests {
             z.im.abs() < 15.0,
             "expected resonant |X| < 15 Ohm, got Z = {z}"
         );
+    }
+
+    #[test]
+    fn series_load_adds_impedance_at_feedpoint() {
+        use redneck_core::Load;
+        let mut proj = Project {
+            frequency: FrequencySpec {
+                start_mhz: 300.0,
+                step_mhz: 0.0,
+                count: 1,
+                multiplicative: false,
+            },
+            ..Project::default()
+        };
+        proj.geometry.push(GeometryCommand::Wire {
+            tag: 1,
+            segments: 21,
+            start: ExprVec3::new(0.0, 0.0, "-0.25 * lambda"),
+            end: ExprVec3::new(0.0, 0.0, "0.25 * lambda"),
+            radius: ExprValue::expr("0.001 * lambda"),
+            length_ratio: None,
+            radius_ratio: None,
+        });
+        proj.excitations.push(Excitation::VoltageSource {
+            tag: 1,
+            segment: 11,
+            voltage: Complex64::new(1.0, 0.0),
+        });
+        let z_unloaded = solve_free_space(&proj, 300.0).unwrap().feedpoints[0].impedance;
+
+        proj.loads.push(Load::SeriesRlc {
+            tag: 1,
+            seg_start: 11,
+            seg_end: 11,
+            r_ohm: 50.0,
+            l_henry: 0.0,
+            c_farad: 0.0,
+        });
+        let z_loaded = solve_free_space(&proj, 300.0).unwrap().feedpoints[0].impedance;
+        let delta_r = z_loaded.re - z_unloaded.re;
+        assert!(
+            (delta_r - 50.0).abs() < 6.0,
+            "expected ~+50 Ohm shift, got delta_r={delta_r} (unloaded={z_unloaded}, loaded={z_loaded})"
+        );
+    }
+
+    #[test]
+    fn transmission_line_and_two_port_network_couple_ports() {
+        use redneck_core::{TransmissionLine, TwoPortNetwork};
+        let mut proj = Project {
+            frequency: FrequencySpec {
+                start_mhz: 300.0,
+                step_mhz: 0.0,
+                count: 1,
+                multiplicative: false,
+            },
+            ..Project::default()
+        };
+        // Two parallel dipoles connected by a quarter-wave 50-Ohm transmission line
+        proj.geometry.push(GeometryCommand::Wire {
+            tag: 1,
+            segments: 11,
+            start: ExprVec3::new(0.0, 0.0, "-0.24 * lambda"),
+            end: ExprVec3::new(0.0, 0.0, "0.24 * lambda"),
+            radius: ExprValue::expr("0.001 * lambda"),
+            length_ratio: None,
+            radius_ratio: None,
+        });
+        proj.geometry.push(GeometryCommand::Wire {
+            tag: 2,
+            segments: 11,
+            start: ExprVec3::new(0.5, 0.0, "-0.24 * lambda"),
+            end: ExprVec3::new(0.5, 0.0, "0.24 * lambda"),
+            radius: ExprValue::expr("0.001 * lambda"),
+            length_ratio: None,
+            radius_ratio: None,
+        });
+        proj.excitations.push(Excitation::VoltageSource {
+            tag: 1,
+            segment: 6,
+            voltage: Complex64::new(1.0, 0.0),
+        });
+        proj.transmission_lines.push(TransmissionLine {
+            tag1: 1,
+            seg1: 6,
+            tag2: 2,
+            seg2: 6,
+            z0_ohm: 50.0,
+            length_m: 0.25,
+            y1_shunt: Complex64::new(0.0, 0.0),
+            y2_shunt: Complex64::new(0.0, 0.0),
+            crossed: false,
+        });
+        proj.networks.push(TwoPortNetwork {
+            tag1: 1,
+            seg1: 6,
+            tag2: 2,
+            seg2: 6,
+            y11: Complex64::new(0.002, 0.0),
+            y12: Complex64::new(0.0, 0.0),
+            y22: Complex64::new(0.002, 0.0),
+        });
+
+        let res = solve_free_space(&proj, 300.0).unwrap();
+        assert!(res.linear_residual < 1e-11);
+        assert!(res.feedpoints[0].impedance.re > 0.0);
+        // Second dipole center segment must carry significant induced+fed current
+        assert!(res.currents[11 + 5].norm() > 1e-3);
     }
 }

@@ -1,0 +1,11 @@
+[package]
+name = "redneck-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Leptos WASM frontend and wgpu 3D viewport for Red_Neck"
+
+[dependencies]
+redneck-core.workspace = true

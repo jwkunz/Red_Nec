@@ -1,0 +1,23 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/redneck-core",
+    "crates/redneck-solver",
+    "crates/redneck-opt",
+    "crates/redneck-server",
+    "crates/redneck-ui",
+    "crates/redneck-cli",
+]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+authors = ["Jakob Kunzler <jake.kunzler@gmail.com>"]
+repository = "https://github.com/jwkunz/Red_Neck"
+
+[workspace.dependencies]
+redneck-core = { path = "crates/redneck-core" }
+redneck-solver = { path = "crates/redneck-solver" }
+redneck-opt = { path = "crates/redneck-opt" }
+redneck-server = { path = "crates/redneck-server" }

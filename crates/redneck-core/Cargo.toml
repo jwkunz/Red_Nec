@@ -1,0 +1,10 @@
+[package]
+name = "redneck-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Core geometry AST, parametric engine, linter, and file I/O for Red_Neck"
+
+[dependencies]

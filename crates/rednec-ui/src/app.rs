@@ -196,7 +196,6 @@ footer {{ grid-column: 1 / -1; background: var(--bg-surface); border-top: 1px so
       <button onclick="undoEdit()">Undo</button>
       <button onclick="redoEdit()">Redo</button>
       <button onclick="resetCamera()">Reset View</button>
-      <select id="precision-select" title="Numerical Precision"><option value="strict_f64">Strict f64</option><option value="mixed">Mixed (f32+f64)</option><option value="fast_f32">Fast f32</option></select>
       <button id="btn-sweep" onclick="openSweepModal()" disabled>Sweep</button>
       <button onclick="openOptimizeModal()">Optimize</button>
       <button id="btn-inspect" onclick="runInspect()">Inspect</button>
@@ -866,7 +865,6 @@ function savePreferences(){{
   prefs.showGrid = document.getElementById('pref-show-grid').checked;
   prefs.showAxes = document.getElementById('pref-show-axes').checked;
   localStorage.setItem('rednec_prefs', JSON.stringify(prefs));
-  document.getElementById('precision-select').value = prefs.precision;
   document.getElementById('z0-label').textContent = String(prefs.z0);
   updateViewportHud();
   closeModals(); draw();
@@ -1558,7 +1556,7 @@ async function runInspect(){{
 async function runSolve(){{
   if(!inspectPassed){{ logMessage('warn', 'Solve locked out: run Inspect with 0 warnings/errors first'); return; }}
   syncFreq(); logMessage('info', `Solving at ${{currentProject.frequency.start_mhz}} MHz...`);
-  const prec = document.getElementById('precision-select').value || prefs.precision;
+  const prec = prefs.precision || 'strict_f64';
   const resp = await fetch('/api/v1/jobs/solve', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify({{ project: currentProject, freq_mhz: currentProject.frequency.start_mhz, include_far_field: true, precision: prec }}) }});
   if(!resp.ok){{
     const errData = await resp.json().catch(() => ({{ error: resp.statusText }}));
@@ -1641,7 +1639,6 @@ async function toggleNearField(){{
   logMessage('ok', `Near-field slice ready (${{lastNearField.length}} pts)`);
   draw();
 }}
-document.getElementById('precision-select').value = prefs.precision;
 document.getElementById('z0-label').textContent = String(prefs.z0);
 updateViewportHud();
 renderSolverStatus({{ status: 'queued', progress: 0, message: 'Idle', stages: DEFAULT_SOLVE_STAGES, elapsed_secs: 0, eta_secs: null }});

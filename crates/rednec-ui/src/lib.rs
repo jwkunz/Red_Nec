@@ -99,6 +99,8 @@ mod tests {
         assert!(html.contains("compileGeometryLocal"));
         assert!(html.contains("pref-projection"));
         assert!(html.contains("projection: 'orthographic'"));
+        assert!(html.contains("pref-precision"));
+        assert!(!html.contains("precision-select"));
         assert!(WGSL_VIEWPORT_SHADER.contains("vs_main"));
     }
 }

@@ -1,4 +1,5 @@
 //! Electromagnetic MoM, surface patch/RWG, and GPU/CPU compute solver.
+#![forbid(unsafe_code)]
 
 pub mod compute;
 pub mod error;

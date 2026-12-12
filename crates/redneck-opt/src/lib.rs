@@ -1,4 +1,5 @@
 //! Multi-objective antenna optimizer (Nelder-Mead, Differential Evolution, PSO).
+#![forbid(unsafe_code)]
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};

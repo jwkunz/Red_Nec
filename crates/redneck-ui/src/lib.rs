@@ -1,4 +1,5 @@
 //! Pure-Rust Leptos WASM UI and `wgpu` 3D viewport for Red_Neck.
+#![forbid(unsafe_code)]
 
 pub mod app;
 pub mod currents_nearfield;

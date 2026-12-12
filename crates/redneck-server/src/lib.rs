@@ -1,4 +1,5 @@
 //! Axum HTTP REST and WebSocket server hosting the Red_Neck API and embedded GUI.
+#![forbid(unsafe_code)]
 
 pub mod api;
 pub mod state;

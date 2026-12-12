@@ -1,4 +1,5 @@
 //! Headless CLI for Red_Neck: solve, sweep, validate, convert, and bench.
+#![forbid(unsafe_code)]
 
 use std::fs;
 use std::net::SocketAddr;

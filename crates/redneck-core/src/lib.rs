@@ -1,4 +1,5 @@
 //! Core geometry AST, parametric expression engine, validation linter, and file I/O.
+#![forbid(unsafe_code)]
 
 pub mod error;
 pub mod export;

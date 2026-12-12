@@ -93,6 +93,8 @@ mod tests {
         assert!(html.contains("btn-add-variable"));
         assert!(html.contains("toggleVariableLock"));
         assert!(html.contains("/api/v1/jobs/param-sweep"));
+        assert!(html.contains("evalExprLocal"));
+        assert!(html.contains("compileGeometryLocal"));
         assert!(WGSL_VIEWPORT_SHADER.contains("vs_main"));
     }
 }

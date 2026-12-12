@@ -114,6 +114,14 @@ impl OrbitCamera {
     }
 }
 
+/// Labeled 3D axis indicator tip for viewport overlays.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AxisLabel {
+    pub text: String,
+    pub position: [f32; 3],
+    pub color: [f32; 4],
+}
+
 /// GPU-ready scene buffers built from a compiled [`SegmentSoA`] and [`Project`].
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ViewportScene {
@@ -121,6 +129,7 @@ pub struct ViewportScene {
     pub wire_lines: Vec<Vertex3D>,
     pub marker_lines: Vec<Vertex3D>,
     pub mesh_triangles: Vec<Vertex3D>,
+    pub axis_labels: Vec<AxisLabel>,
 }
 
 impl ViewportScene {
@@ -239,23 +248,30 @@ impl ViewportScene {
                 color: gc,
             });
         }
-        // XYZ axes: X crimson, Y amber, Z parchment
-        let axis_len = extent * 0.6;
-        self.push_line(
-            [0.0, 0.0, 0.0],
-            [axis_len, 0.0, 0.0],
-            [0.85, 0.15, 0.15, 1.0],
-        );
-        self.push_line(
-            [0.0, 0.0, 0.0],
-            [0.0, axis_len, 0.0],
-            [0.85, 0.60, 0.25, 1.0],
-        );
-        self.push_line(
-            [0.0, 0.0, 0.0],
-            [0.0, 0.0, axis_len],
-            [0.95, 0.89, 0.77, 1.0],
-        );
+        // Compact, nearly transparent RGB axis guides: X red, Y green, Z blue
+        let axis_len = extent * 0.125;
+        let label_offset = axis_len + 0.04;
+        let x_col = [0.94, 0.27, 0.27, 0.28];
+        let y_col = [0.13, 0.77, 0.37, 0.28];
+        let z_col = [0.23, 0.51, 0.96, 0.28];
+        self.push_line([0.0, 0.0, 0.0], [axis_len, 0.0, 0.0], x_col);
+        self.push_line([0.0, 0.0, 0.0], [0.0, axis_len, 0.0], y_col);
+        self.push_line([0.0, 0.0, 0.0], [0.0, 0.0, axis_len], z_col);
+        self.axis_labels.push(AxisLabel {
+            text: "X".to_string(),
+            position: [label_offset, 0.0, 0.0],
+            color: [0.94, 0.27, 0.27, 0.55],
+        });
+        self.axis_labels.push(AxisLabel {
+            text: "Y".to_string(),
+            position: [0.0, label_offset, 0.0],
+            color: [0.13, 0.77, 0.37, 0.55],
+        });
+        self.axis_labels.push(AxisLabel {
+            text: "Z".to_string(),
+            position: [0.0, 0.0, label_offset],
+            color: [0.23, 0.51, 0.96, 0.55],
+        });
     }
 
     fn push_line(&mut self, a: [f32; 3], b: [f32; 3], color: [f32; 4]) {
@@ -356,6 +372,11 @@ mod tests {
         assert_eq!(scene.wire_lines.len(), 18);
         assert_eq!(scene.marker_lines.len(), 6);
         assert!(!scene.grid_lines.is_empty());
+        assert_eq!(scene.axis_labels.len(), 3);
+        assert_eq!(scene.axis_labels[0].text, "X");
+        assert_eq!(scene.axis_labels[1].text, "Y");
+        assert_eq!(scene.axis_labels[2].text, "Z");
+        assert!(scene.axis_labels.iter().all(|l| l.color[3] < 0.7));
 
         let mut cam = OrbitCamera::default();
         cam.orbit(0.2, 0.1);

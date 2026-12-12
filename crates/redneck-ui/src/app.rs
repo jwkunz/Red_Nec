@@ -146,10 +146,25 @@ function line3d(a, b, color, width=1){{
   ctx.strokeStyle = color; ctx.lineWidth = width;
   ctx.beginPath(); ctx.moveTo(pa[0], pa[1]); ctx.lineTo(pb[0], pb[1]); ctx.stroke();
 }}
+function drawAxisGuides(){{
+  const len = 0.22, lbl = 0.27;
+  const axes = [
+    ['X', [len,0,0], [lbl,0,0], 'rgba(239,68,68,0.28)', 'rgba(239,68,68,0.55)'],
+    ['Y', [0,len,0], [0,lbl,0], 'rgba(34,197,94,0.28)', 'rgba(34,197,94,0.55)'],
+    ['Z', [0,0,len], [0,0,lbl], 'rgba(59,130,246,0.28)', 'rgba(59,130,246,0.55)']
+  ];
+  ctx.font = '600 11px ui-monospace, SFMono-Regular, monospace';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for(const [name, tip, lpos, lineCol, textCol] of axes){{
+    line3d([0,0,0], tip, lineCol, 1.25);
+    const lp = project3d(lpos);
+    ctx.fillStyle = textCol; ctx.fillText(name, lp[0], lp[1]);
+  }}
+}}
 function draw(){{
   ctx.fillStyle = '#0a0909'; ctx.fillRect(0, 0, canvas.width, canvas.height);
-  for(let i=-4;i<=4;i++){{ line3d([-1,i*0.25,0],[1,i*0.25,0],'#3b271e',1); line3d([i*0.25,-1,0],[i*0.25,1,0],'#3b271e',1); }}
-  line3d([0,0,0],[0.6,0,0],'#c81414',2); line3d([0,0,0],[0,0.6,0],'#d89140',2); line3d([0,0,0],[0,0,0.6],'#f2e2c4',2);
+  for(let i=-4;i<=4;i++){{ line3d([-1,i*0.25,0],[1,i*0.25,0],'rgba(59,39,30,0.55)',1); line3d([i*0.25,-1,0],[i*0.25,1,0],'rgba(59,39,30,0.55)',1); }}
+  drawAxisGuides();
   if(lastFarField && document.getElementById('toggle-pattern').checked){{
     const maxG = lastFarField.peak_gain_dbi || 0, minG = maxG - 30;
     for(const pt of lastFarField.points){{

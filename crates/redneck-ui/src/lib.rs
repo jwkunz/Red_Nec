@@ -20,7 +20,7 @@ pub use plots::{
     SweepMetric,
 };
 pub use theme::{theme_css_vars, ThemePalette, DARK_THEME};
-pub use viewport::{OrbitCamera, Vertex3D, ViewportScene, WGSL_VIEWPORT_SHADER};
+pub use viewport::{AxisLabel, OrbitCamera, Vertex3D, ViewportScene, WGSL_VIEWPORT_SHADER};
 
 pub fn ui_version() -> &'static str {
     let _ = redneck_core::VERSION;
@@ -42,6 +42,10 @@ mod tests {
         assert!(html.contains("#0b0a0a"));
         assert!(html.contains("#c81414"));
         assert!(html.contains("/api/v1/logo.png"));
+        assert!(html.contains("drawAxisGuides"));
+        assert!(html.contains("rgba(239,68,68,0.28)"));
+        assert!(html.contains("rgba(34,197,94,0.28)"));
+        assert!(html.contains("rgba(59,130,246,0.28)"));
         assert!(WGSL_VIEWPORT_SHADER.contains("vs_main"));
     }
 }

@@ -673,7 +673,7 @@ dependencies = [
 
 [[package]]
 name = "rednec-cli"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "clap",
  "num-complex",
@@ -687,7 +687,7 @@ dependencies = [
 
 [[package]]
 name = "rednec-core"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "num-complex",
  "serde",
@@ -697,7 +697,7 @@ dependencies = [
 
 [[package]]
 name = "rednec-opt"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "num-complex",
  "rayon",
@@ -710,7 +710,7 @@ dependencies = [
 
 [[package]]
 name = "rednec-server"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "axum",
  "futures-util",
@@ -728,7 +728,7 @@ dependencies = [
 
 [[package]]
 name = "rednec-solver"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "num-complex",
  "rayon",
@@ -739,7 +739,7 @@ dependencies = [
 
 [[package]]
 name = "rednec-ui"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "num-complex",
  "rednec-core",

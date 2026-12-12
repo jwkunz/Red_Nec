@@ -49,7 +49,17 @@ main {{ position: relative; background: #0a0909; overflow: hidden; }}
 .pane-hidden {{ display: none !important; }}
 #viewport {{ width: 100%; height: 100%; display: block; cursor: grab; }}
 #viewport:active {{ cursor: grabbing; }}
-.panel-title {{ font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); margin: 12px 0 6px; border-bottom: 1px solid var(--border-umber); padding-bottom: 4px; }}
+.panel-card {{ margin-bottom: 10px; }}
+.panel-title {{ font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); margin: 0 0 6px; border-bottom: 1px solid var(--border-umber); padding-bottom: 4px; display: flex; justify-content: space-between; align-items: center; }}
+.panel-title button {{ padding: 2px 6px; font-size: 10px; font-weight: 500; }}
+.msg-log {{ background: var(--bg-primary); border: 1px solid var(--border-umber); border-radius: 6px; padding: 6px 8px; height: 150px; overflow-y: auto; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 11px; line-height: 1.45; }}
+.msg-entry {{ padding: 2px 0; border-bottom: 1px solid rgba(59,39,30,0.35); color: var(--text-secondary); word-break: break-word; }}
+.msg-entry:last-child {{ border-bottom: none; }}
+.msg-ts {{ color: var(--text-muted); margin-right: 6px; }}
+.msg-lvl-info {{ color: var(--text-primary); }}
+.msg-lvl-warn {{ color: #d89140; }}
+.msg-lvl-error {{ color: #ef4444; font-weight: 600; }}
+.msg-lvl-ok {{ color: #4ade80; }}
 .metric {{ display: flex; justify-content: space-between; padding: 4px 0; font-size: 13px; color: var(--text-secondary); }}
 .metric strong {{ color: var(--text-primary); font-family: ui-monospace, SFMono-Regular, monospace; }}
 .row {{ display: flex; gap: 6px; margin-bottom: 6px; align-items: center; }}
@@ -124,7 +134,9 @@ footer {{ grid-column: 1 / -1; background: var(--bg-surface); border-top: 1px so
     <div class="menu-item" data-menu="run">
       <button class="menu-trigger" onclick="toggleMenu('run')">Run</button>
       <div class="menu-dropdown">
+        <button class="menu-action" onclick="closeMenus(); runInspect()"><span>Inspect</span><span class="menu-hint">F6</span></button>
         <button class="menu-action" onclick="closeMenus(); runSolve()"><span>Solve</span><span class="menu-hint">F5</span></button>
+        <div class="menu-sep"></div>
         <button class="menu-action" onclick="openSweepModal()"><span>Frequency Sweep...</span></button>
         <button class="menu-action" onclick="openOptimizeModal()"><span>Optimize...</span></button>
       </div>
@@ -132,10 +144,20 @@ footer {{ grid-column: 1 / -1; background: var(--bg-surface); border-top: 1px so
     <div class="menu-item" data-menu="view">
       <button class="menu-trigger" onclick="toggleMenu('view')">View</button>
       <div class="menu-dropdown">
-        <button class="menu-action" onclick="togglePane('params')"><span>Parameters Pane</span><span id="chk-pane-params">&#10003;</span></button>
-        <button class="menu-action" onclick="togglePane('viewport')"><span>Viewport Pane</span><span id="chk-pane-viewport">&#10003;</span></button>
-        <button class="menu-action" onclick="togglePane('patterns')"><span>Patterns Pane</span><span id="chk-pane-patterns">&#10003;</span></button>
-        <button class="menu-action" onclick="togglePane('status')"><span>Solver Status Panel</span><span id="chk-pane-status">&#10003;</span></button>
+        <button class="menu-action" onclick="togglePane('freq')"><span>Project &amp; Frequency</span><span id="chk-pane-freq">&#10003;</span></button>
+        <button class="menu-action" onclick="togglePane('overlay')"><span>Overlay Settings</span><span id="chk-pane-overlay">&#10003;</span></button>
+        <button class="menu-action" onclick="togglePane('variables')"><span>Variables</span><span id="chk-pane-variables">&#10003;</span></button>
+        <button class="menu-action" onclick="togglePane('draw')"><span>Draw</span><span id="chk-pane-draw">&#10003;</span></button>
+        <button class="menu-action" onclick="togglePane('elements')"><span>Element Table</span><span id="chk-pane-elements">&#10003;</span></button>
+        <div class="menu-sep"></div>
+        <button class="menu-action" onclick="togglePane('viewport')"><span>Viewport</span><span id="chk-pane-viewport">&#10003;</span></button>
+        <div class="menu-sep"></div>
+        <button class="menu-action" onclick="togglePane('feedpoint')"><span>Feedpoint Analysis</span><span id="chk-pane-feedpoint">&#10003;</span></button>
+        <button class="menu-action" onclick="togglePane('patternAnalysis')"><span>Pattern Analysis</span><span id="chk-pane-patternAnalysis">&#10003;</span></button>
+        <button class="menu-action" onclick="togglePane('plots')"><span>Plots</span><span id="chk-pane-plots">&#10003;</span></button>
+        <button class="menu-action" onclick="togglePane('messages')"><span>Messages</span><span id="chk-pane-messages">&#10003;</span></button>
+        <div class="menu-sep"></div>
+        <button class="menu-action" onclick="togglePane('status')"><span>Solver Status</span><span id="chk-pane-status">&#10003;</span></button>
         <div class="menu-sep"></div>
         <button class="menu-action" onclick="closeMenus(); resetCamera()"><span>Reset Camera</span></button>
         <button class="menu-action" onclick="closeMenus(); resetLayout()"><span>Reset Layout</span></button>
@@ -164,41 +186,65 @@ footer {{ grid-column: 1 / -1; background: var(--bg-surface); border-top: 1px so
       <select id="precision-select" title="Numerical Precision"><option value="strict_f64">Strict f64</option><option value="mixed">Mixed (f32+f64)</option><option value="fast_f32">Fast f32</option></select>
       <button onclick="openSweepModal()">Sweep</button>
       <button onclick="openOptimizeModal()">Optimize</button>
+      <button id="btn-inspect" onclick="runInspect()">Inspect</button>
       <button class="primary" onclick="runSolve()">Solve</button>
     </div>
   </header>
-  <aside id="pane-params">
-    <div class="panel-title">Project &amp; Frequency (MHz)</div>
-    <div class="row"><input id="freq-input" type="number" step="0.1" value="300.0" title="Start MHz"/><input id="step-input" type="number" step="0.1" value="5.0" title="Step MHz"/><input id="count-input" type="number" value="5" title="Count"/></div>
-    <div class="panel-title">3D Overlay</div>
-    <div class="row"><label style="font-size:12px"><input id="toggle-pattern" type="checkbox" checked onchange="draw()"/> 3D Pattern</label><label style="font-size:12px"><input id="toggle-currents" type="checkbox" checked onchange="draw()"/> Currents</label><label style="font-size:12px"><input id="toggle-nf" type="checkbox" onchange="toggleNearField()"/> Near-Field</label></div>
-    <div class="row"><label style="font-size:12px;width:100%">Phase <input id="phase-slider" type="range" min="0" max="360" value="0" oninput="draw()"/></label></div>
-    <div class="panel-title">Parametric Variables</div>
-    <div id="param-list"></div>
-    <div class="panel-title">Add Wire (GW)</div>
-    <div class="row"><input id="w-x1" value="0" placeholder="x1"/><input id="w-y1" value="0" placeholder="y1"/><input id="w-z1" value="-0.25" placeholder="z1"/></div>
-    <div class="row"><input id="w-x2" value="0" placeholder="x2"/><input id="w-y2" value="0" placeholder="y2"/><input id="w-z2" value="0.25" placeholder="z2"/></div>
-    <div class="row"><input id="w-segs" type="number" value="11" title="Segments"/><button onclick="addWire()">+ Wire</button></div>
-    <div class="panel-title">Scene Inspector</div>
-    <div id="wire-list"></div>
+  <aside id="col-left">
+    <section class="panel-card" id="pane-freq">
+      <div class="panel-title">Project &amp; Frequency (MHz)</div>
+      <div class="row"><input id="freq-input" type="number" step="0.1" value="300.0" title="Start MHz"/><input id="step-input" type="number" step="0.1" value="5.0" title="Step MHz"/><input id="count-input" type="number" value="5" title="Count"/></div>
+    </section>
+    <section class="panel-card" id="pane-overlay">
+      <div class="panel-title">Overlay Settings</div>
+      <div class="row"><label style="font-size:12px"><input id="toggle-pattern" type="checkbox" checked onchange="draw()"/> 3D Pattern</label><label style="font-size:12px"><input id="toggle-currents" type="checkbox" checked onchange="draw()"/> Currents</label><label style="font-size:12px"><input id="toggle-nf" type="checkbox" onchange="toggleNearField()"/> Near-Field</label></div>
+      <div class="row"><label style="font-size:12px;width:100%">Phase <input id="phase-slider" type="range" min="0" max="360" value="0" oninput="draw()"/></label></div>
+    </section>
+    <section class="panel-card" id="pane-variables">
+      <div class="panel-title">Variables</div>
+      <div id="param-list"></div>
+    </section>
+    <section class="panel-card" id="pane-draw">
+      <div class="panel-title">Draw</div>
+      <div class="row"><input id="w-x1" value="0" placeholder="x1"/><input id="w-y1" value="0" placeholder="y1"/><input id="w-z1" value="-0.25" placeholder="z1"/></div>
+      <div class="row"><input id="w-x2" value="0" placeholder="x2"/><input id="w-y2" value="0" placeholder="y2"/><input id="w-z2" value="0.25" placeholder="z2"/></div>
+      <div class="row"><input id="w-segs" type="number" value="11" title="Segments"/><button onclick="addWire()">+ Wire</button></div>
+    </section>
+    <section class="panel-card" id="pane-elements">
+      <div class="panel-title">Element Table</div>
+      <div id="wire-list"></div>
+    </section>
   </aside>
   <main id="pane-viewport">
     <canvas id="viewport"></canvas>
     <div class="hud">Drag: Orbit &middot; Wheel: Zoom &middot; Renderer: 3D Viewport (WebGPU/WebGL2)</div>
   </main>
-  <aside class="right" id="pane-patterns">
-    <div class="panel-title">Feedpoint Results</div>
-    <div class="metric"><span>Impedance Z</span><strong id="res-z">--</strong></div>
-    <div class="metric"><span>SWR (<span id="z0-label">50</span> &Omega;)</span><strong id="res-swr">--</strong></div>
-    <div class="metric"><span>Peak Gain</span><strong id="res-gain">--</strong></div>
-    <div class="metric"><span>Backend / Prec</span><strong id="res-backend">--</strong></div>
-    <div class="metric"><span>Residual</span><strong id="res-res">--</strong></div>
-    <div class="panel-title">2D Polar Cut (Elevation)</div>
-    <div class="plot-box"><canvas id="polar-canvas" class="plot-canvas"></canvas></div>
-    <div class="panel-title">Smith Chart &amp; SWR Sweep</div>
-    <div class="plot-box"><canvas id="smith-canvas" class="plot-canvas"></canvas></div>
-    <div class="panel-title">Geometry Linter</div>
-    <div id="lint-box" style="font-size:12px;color:var(--text-secondary)">Click Solve to validate</div>
+  <aside class="right" id="col-right">
+    <section class="panel-card" id="pane-feedpoint">
+      <div class="panel-title">Feedpoint Analysis</div>
+      <div class="metric"><span>Impedance Z</span><strong id="res-z">--</strong></div>
+      <div class="metric"><span>SWR (<span id="z0-label">50</span> &Omega;)</span><strong id="res-swr">--</strong></div>
+      <div class="metric"><span>Backend / Prec</span><strong id="res-backend">--</strong></div>
+      <div class="metric"><span>Residual</span><strong id="res-res">--</strong></div>
+    </section>
+    <section class="panel-card" id="pane-pattern-analysis">
+      <div class="panel-title">Pattern Analysis</div>
+      <div class="metric"><span>Peak Gain</span><strong id="res-gain">--</strong></div>
+      <div class="metric"><span>Peak (&theta;, &phi;)</span><strong id="res-peak-dir">--</strong></div>
+      <div class="metric"><span>Efficiency</span><strong id="res-eff">--</strong></div>
+      <div class="metric"><span>Radiated Power</span><strong id="res-prad">--</strong></div>
+    </section>
+    <section class="panel-card" id="pane-plots">
+      <div class="panel-title">Plots</div>
+      <div style="font-size:11px;color:var(--text-muted);margin-bottom:4px;">2D Polar Cut (Elevation)</div>
+      <div class="plot-box"><canvas id="polar-canvas" class="plot-canvas"></canvas></div>
+      <div style="font-size:11px;color:var(--text-muted);margin:8px 0 4px;">Smith Chart &amp; SWR Sweep</div>
+      <div class="plot-box"><canvas id="smith-canvas" class="plot-canvas"></canvas></div>
+    </section>
+    <section class="panel-card" id="pane-messages">
+      <div class="panel-title"><span>Messages</span><button onclick="clearMessages()">Clear</button></div>
+      <div class="msg-log" id="messages-log"></div>
+    </section>
   </aside>
   <section class="solver-status-panel" id="pane-status">
     <div class="status-block">
@@ -364,7 +410,12 @@ const ctx = canvas.getContext('2d');
 let yaw = 0.78, pitch = 0.45, dist = 2.4, dragging = false, lx = 0, ly = 0;
 let undoStack = [], redoStack = [], lastFarField = null, lastSweep = null, lastSolve = null, lastNearField = null;
 let currentProjectId = null;
-let paneVisibility = {{ params: true, viewport: true, patterns: true, status: true }};
+let paneVisibility = {{
+  freq: true, overlay: true, variables: true, draw: true, elements: true,
+  viewport: true,
+  feedpoint: true, patternAnalysis: true, plots: true, messages: true,
+  status: true
+}};
 let prefs = Object.assign({{ z0: 50, precision: 'strict_f64', axisAlpha: 0.28, showGrid: true, showAxes: true }}, JSON.parse(localStorage.getItem('rednec_prefs') || '{{}}'));
 let currentProject = {{
   schema_version: 1, name: 'Half-Wave Dipole',
@@ -387,25 +438,53 @@ function openModal(id){{ closeMenus(); closeModals(); const el = document.getEle
 function closeModals(){{ document.querySelectorAll('.modal-backdrop.open').forEach(el => el.classList.remove('open')); }}
 document.querySelectorAll('.modal-backdrop').forEach(el => el.addEventListener('click', e => {{ if(e.target === el) closeModals(); }}));
 
+const PANE_MAP = [
+  ['freq', 'pane-freq'], ['overlay', 'pane-overlay'], ['variables', 'pane-variables'],
+  ['draw', 'pane-draw'], ['elements', 'pane-elements'], ['viewport', 'pane-viewport'],
+  ['feedpoint', 'pane-feedpoint'], ['patternAnalysis', 'pane-pattern-analysis'],
+  ['plots', 'pane-plots'], ['messages', 'pane-messages'], ['status', 'pane-status']
+];
 function applyPaneLayout(){{
-  const p1 = paneVisibility.params, p2 = paneVisibility.viewport, p3 = paneVisibility.patterns, p4 = paneVisibility.status;
-  document.getElementById('pane-params').classList.toggle('pane-hidden', !p1);
-  document.getElementById('pane-viewport').classList.toggle('pane-hidden', !p2);
-  document.getElementById('pane-patterns').classList.toggle('pane-hidden', !p3);
-  document.getElementById('pane-status').classList.toggle('pane-hidden', !p4);
-  document.getElementById('chk-pane-params').innerHTML = p1 ? '&#10003;' : '';
-  document.getElementById('chk-pane-viewport').innerHTML = p2 ? '&#10003;' : '';
-  document.getElementById('chk-pane-patterns').innerHTML = p3 ? '&#10003;' : '';
-  document.getElementById('chk-pane-status').innerHTML = p4 ? '&#10003;' : '';
+  for(const [key, domId] of PANE_MAP){{
+    const vis = !!paneVisibility[key];
+    const el = document.getElementById(domId);
+    if(el) el.classList.toggle('pane-hidden', !vis);
+    const chk = document.getElementById('chk-pane-' + key);
+    if(chk) chk.innerHTML = vis ? '&#10003;' : '';
+  }}
+  const leftVis = paneVisibility.freq || paneVisibility.overlay || paneVisibility.variables || paneVisibility.draw || paneVisibility.elements;
+  const midVis = paneVisibility.viewport;
+  const rightVis = paneVisibility.feedpoint || paneVisibility.patternAnalysis || paneVisibility.plots || paneVisibility.messages;
+  document.getElementById('col-left').classList.toggle('pane-hidden', !leftVis);
+  document.getElementById('col-right').classList.toggle('pane-hidden', !rightVis);
   const cols = [];
-  if(p1) cols.push('310px');
-  if(p2) cols.push('1fr');
-  if(p3) cols.push(p2 ? '360px' : '1fr');
+  if(leftVis) cols.push('310px');
+  if(midVis) cols.push('1fr');
+  if(rightVis) cols.push(midVis ? '360px' : '1fr');
   document.getElementById('app-grid').style.gridTemplateColumns = cols.length ? cols.join(' ') : '1fr';
   resize();
 }}
 function togglePane(key){{ paneVisibility[key] = !paneVisibility[key]; applyPaneLayout(); }}
-function resetLayout(){{ paneVisibility = {{ params: true, viewport: true, patterns: true, status: true }}; applyPaneLayout(); }}
+function resetLayout(){{
+  for(const [key] of PANE_MAP) paneVisibility[key] = true;
+  applyPaneLayout();
+}}
+function logMessage(level, text){{
+  const log = document.getElementById('messages-log');
+  if(log){{
+    const ts = new Date().toLocaleTimeString([], {{ hour12: false }});
+    const div = document.createElement('div');
+    div.className = 'msg-entry';
+    div.innerHTML = `<span class="msg-ts">[${{ts}}]</span><span class="msg-lvl-${{level}}">${{String(text).replace(/</g,'&lt;')}}</span>`;
+    log.appendChild(div);
+    log.scrollTop = log.scrollHeight;
+  }}
+  document.getElementById('status-text').textContent = text;
+}}
+function clearMessages(){{
+  const log = document.getElementById('messages-log');
+  if(log) log.innerHTML = '';
+}}
 
 function getRecents(){{ try {{ return JSON.parse(localStorage.getItem('rednec_recents') || '[]'); }} catch {{ return []; }} }}
 function addRecent(proj){{
@@ -421,7 +500,7 @@ function renderRecentsMenu(){{
   recents.forEach((r, idx) => {{
     const btn = document.createElement('button'); btn.className = 'menu-action';
     btn.textContent = r.name;
-    btn.onclick = () => {{ closeMenus(); pushUndo(); currentProject = r.project; renderInspector(); draw(); document.getElementById('status-text').textContent = `Opened recent: ${{r.name}}`; }};
+    btn.onclick = () => {{ closeMenus(); pushUndo(); currentProject = r.project; renderInspector(); draw(); logMessage('info', `Opened recent: ${{r.name}}`); }};
     box.appendChild(btn);
   }});
   const sep = document.createElement('div'); sep.className = 'menu-sep'; box.appendChild(sep);
@@ -439,7 +518,7 @@ async function fileSave(){{
     const data = await resp.json();
     if(data.id) currentProjectId = data.id;
     addRecent(currentProject);
-    document.getElementById('status-text').textContent = `Saved '${{currentProject.name}}'`;
+    logMessage('ok', `Saved '${{currentProject.name}}'`);
   }}
 }}
 function downloadBlob(filename, content, mime){{
@@ -460,7 +539,7 @@ async function confirmSaveAs(){{
     downloadBlob(rawName.endsWith('.json') ? rawName : `${{rawName}}.rednec.json`, JSON.stringify(currentProject, null, 2), 'application/json');
   }}
   addRecent(currentProject); renderInspector(); closeModals();
-  document.getElementById('status-text').textContent = `Exported '${{rawName}}'`;
+  logMessage('ok', `Exported '${{rawName}}'`);
 }}
 function triggerFileOpen(){{ closeMenus(); document.getElementById('file-open-input').click(); }}
 async function handleFileOpen(ev){{
@@ -477,9 +556,9 @@ async function handleFileOpen(ev){{
     }}
     pushUndo(); currentProject = proj; currentProjectId = null;
     addRecent(currentProject); renderInspector(); draw();
-    document.getElementById('status-text').textContent = `Opened ${{file.name}}`;
+    logMessage('ok', `Opened ${{file.name}}`);
   }} catch(err) {{
-    document.getElementById('status-text').textContent = `Open failed: ${{err.message}}`;
+    logMessage('error', `Open failed: ${{err.message}}`);
   }}
   ev.target.value = '';
 }}
@@ -502,7 +581,7 @@ function savePreferences(){{
   document.getElementById('precision-select').value = prefs.precision;
   document.getElementById('z0-label').textContent = String(prefs.z0);
   closeModals(); draw();
-  document.getElementById('status-text').textContent = 'Preferences updated';
+  logMessage('info', 'Preferences updated');
 }}
 
 function openSweepModal(){{
@@ -633,7 +712,7 @@ function draw(){{
   const fp = project3d([0,0,0]); ctx.fillStyle = '#e01e1e'; ctx.beginPath(); ctx.arc(fp[0], fp[1], 5, 0, Math.PI*2); ctx.fill();
 }}
 function drawPolar(){{
-  if(!paneVisibility.patterns) return;
+  if(!paneVisibility.plots) return;
   const c = document.getElementById('polar-canvas'); c.width = c.clientWidth; c.height = c.clientHeight;
   const g = c.getContext('2d'); g.fillStyle = '#0b0a0a'; g.fillRect(0,0,c.width,c.height);
   const cx = c.width/2, cy = c.height/2, R = Math.min(cx,cy)*0.84;
@@ -651,7 +730,7 @@ function drawPolar(){{
   }}); g.stroke();
 }}
 function drawSmith(){{
-  if(!paneVisibility.patterns) return;
+  if(!paneVisibility.plots) return;
   const c = document.getElementById('smith-canvas'); c.width = c.clientWidth; c.height = c.clientHeight;
   const g = c.getContext('2d'); g.fillStyle = '#0b0a0a'; g.fillRect(0,0,c.width,c.height);
   const cx = c.width/2, cy = c.height/2, R = Math.min(cx,cy)*0.84;
@@ -676,12 +755,13 @@ function renderInspector(){{
   currentProject.geometry.forEach((g, idx) => {{ const div = document.createElement('div'); div.className = 'wire-item'; div.innerHTML = `<span>#${{idx+1}} ${{g.type}} (tag ${{g.tag ?? '-'}})</span><button onclick="removeGeom(${{idx}})">x</button>`; wl.appendChild(div); }});
 }}
 function setParam(k, v){{ pushUndo(); const n = Number(v); currentProject.parameters[k] = Number.isFinite(n) ? n : v; }}
-function removeGeom(idx){{ pushUndo(); currentProject.geometry.splice(idx, 1); renderInspector(); draw(); }}
+function removeGeom(idx){{ pushUndo(); currentProject.geometry.splice(idx, 1); renderInspector(); draw(); logMessage('info', `Removed element #${{idx + 1}}`); }}
 function addWire(){{
   pushUndo(); const tag = currentProject.geometry.length + 1;
   const parseV = s => {{ const n = Number(s); return Number.isFinite(n) ? n : s; }};
   currentProject.geometry.push({{ type: 'wire', tag, segments: Number(document.getElementById('w-segs').value) || 11, start: {{ x: parseV(document.getElementById('w-x1').value), y: parseV(document.getElementById('w-y1').value), z: parseV(document.getElementById('w-z1').value) }}, end: {{ x: parseV(document.getElementById('w-x2').value), y: parseV(document.getElementById('w-y2').value), z: parseV(document.getElementById('w-z2').value) }}, radius: 0.001 }});
   renderInspector(); draw();
+  logMessage('info', `Added wire tag ${{tag}}`);
 }}
 async function loadTemplates(){{
   const list = await (await fetch('/api/v1/templates')).json();
@@ -700,7 +780,7 @@ async function loadTemplateById(id){{
   currentProject = await (await fetch('/api/v1/templates/build', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify({{ template: id, freq_mhz: freq }}) }})).json();
   currentProjectId = null;
   addRecent(currentProject); renderInspector(); draw();
-  document.getElementById('status-text').textContent = `Loaded template: ${{currentProject.name}}`;
+  logMessage('info', `Loaded template: ${{currentProject.name}}`);
 }}
 function syncFreq(){{
   currentProject.frequency.start_mhz = Number(document.getElementById('freq-input').value) || 300.0;
@@ -778,10 +858,30 @@ async function pollJob(job_id){{
   }}
   return null;
 }}
+async function runInspect(){{
+  syncFreq();
+  logMessage('info', 'Inspecting geometry rules...');
+  try {{
+    const resp = await fetch('/api/v1/lint', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify(currentProject) }});
+    if(!resp.ok) throw new Error(await resp.text());
+    const lint = await resp.json();
+    const errs = lint.diagnostics.filter(d => d.severity === 'error').length;
+    const warns = lint.diagnostics.filter(d => d.severity === 'warning').length;
+    if(!lint.diagnostics.length){{
+      logMessage('ok', `Inspect passed: ${{lint.segment_count}} segments at ${{lint.frequency_mhz.toFixed(1)}} MHz (0 issues)`);
+    }} else {{
+      logMessage(errs > 0 ? 'error' : 'warn', `Inspect: ${{lint.segment_count}} segs — ${{errs}} error(s), ${{warns}} warning(s), ${{lint.diagnostics.length}} total`);
+      lint.diagnostics.forEach(d => {{
+        const lvl = d.severity === 'error' ? 'error' : (d.severity === 'warning' ? 'warn' : 'info');
+        logMessage(lvl, `[${{d.code}}] ${{d.message}}`);
+      }});
+    }}
+  }} catch(err) {{
+    logMessage('error', `Inspect failed: ${{err.message}}`);
+  }}
+}}
 async function runSolve(){{
-  syncFreq(); document.getElementById('status-text').textContent = 'Solving...';
-  const lint = await (await fetch('/api/v1/lint', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify(currentProject) }})).json();
-  document.getElementById('lint-box').textContent = `${{lint.segment_count}} segs, ${{lint.diagnostics.length}} diagnostic(s)`;
+  syncFreq(); logMessage('info', `Solving at ${{currentProject.frequency.start_mhz}} MHz...`);
   const prec = document.getElementById('precision-select').value || prefs.precision;
   const {{ job_id }} = await (await fetch('/api/v1/jobs/solve', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify({{ project: currentProject, freq_mhz: currentProject.frequency.start_mhz, include_far_field: true, precision: prec }}) }})).json();
   const jr = await pollJob(job_id);
@@ -790,39 +890,49 @@ async function runSolve(){{
     document.getElementById('res-z').textContent = `${{z.re.toFixed(2)}} ${{z.im>=0?'+':'-'}} j${{Math.abs(z.im).toFixed(2)}} Ω`;
     const gr = ((z.re-z0)*(z.re+z0)+z.im*z.im)/((z.re+z0)**2+z.im**2), gi = (2*z0*z.im)/((z.re+z0)**2+z.im**2);
     const g = Math.min(0.9999, Math.hypot(gr, gi));
-    document.getElementById('res-swr').textContent = ((1+g)/(1-g)).toFixed(2);
-    document.getElementById('res-gain').textContent = lastFarField ? `${{lastFarField.peak_gain_dbi.toFixed(2)}} dBi` : '--';
+    const swr = ((1+g)/(1-g)).toFixed(2);
+    document.getElementById('res-swr').textContent = swr;
     document.getElementById('res-backend').textContent = `${{r.backend}} / ${{r.precision}}`;
     document.getElementById('res-res').textContent = r.linear_residual.toExponential(2);
-    document.getElementById('status-text').textContent = 'Solve complete';
+    if(lastFarField){{
+      document.getElementById('res-gain').textContent = `${{lastFarField.peak_gain_dbi.toFixed(2)}} dBi`;
+      document.getElementById('res-peak-dir').textContent = `${{lastFarField.peak_theta_deg.toFixed(0)}}°, ${{lastFarField.peak_phi_deg.toFixed(0)}}°`;
+      document.getElementById('res-eff').textContent = `${{(lastFarField.radiation_efficiency * 100).toFixed(1)}}%`;
+      document.getElementById('res-prad').textContent = `${{lastFarField.radiated_power_watts.toExponential(2)}} W`;
+    }}
+    logMessage('ok', `Solve complete: Z=${{z.re.toFixed(1)}}${{z.im>=0?'+':'-'}}j${{Math.abs(z.im).toFixed(1)}} Ω, SWR ${{swr}}`);
     draw(); drawPolar();
+  }} else if(jr && jr.status === 'failed') {{
+    logMessage('error', `Solve failed: ${{jr.error || 'unknown error'}}`);
   }}
 }}
 async function runSweep(z0Override){{
-  syncFreq(); document.getElementById('status-text').textContent = 'Sweeping...';
+  syncFreq(); logMessage('info', `Running frequency sweep (${{currentProject.frequency.count}} pts)...`);
   const z0 = z0Override || prefs.z0 || 50.0;
   const {{ job_id }} = await (await fetch('/api/v1/jobs/sweep', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify({{ project: currentProject, z0_ohm: z0 }}) }})).json();
   const jr = await pollJob(job_id);
-  if(jr && jr.status === 'completed'){{ lastSweep = jr.output.result; drawSmith(); document.getElementById('status-text').textContent = `Sweep complete (${{lastSweep.points.length}} pts)`; }}
+  if(jr && jr.status === 'completed'){{ lastSweep = jr.output.result; drawSmith(); logMessage('ok', `Sweep complete (${{lastSweep.points.length}} pts)`); }}
+  else if(jr && jr.status === 'failed'){{ logMessage('error', `Sweep failed: ${{jr.error || 'unknown error'}}`); }}
 }}
 async function runOptimize(configOverride){{
   let config = configOverride;
   if(!config){{
     const keys = Object.keys(currentProject.parameters || {{}});
-    if(!keys.length){{ document.getElementById('status-text').textContent = 'Add a numeric parameter to optimize'; return; }}
+    if(!keys.length){{ logMessage('warn', 'Add a numeric variable to optimize'); return; }}
     const k = keys[0]; const curVal = Number(currentProject.parameters[k]) || 0.2375;
     config = {{ algorithm: 'nelder_mead', bounds: [{{ name: k, min: curVal * 0.7, max: curVal * 1.3, initial: curVal }}], frequencies_mhz: [currentProject.frequency.start_mhz], max_iterations: 15, population_size: 8, seed: 42, precision: 'fast_f32' }};
   }}
-  syncFreq(); document.getElementById('status-text').textContent = `Optimizing ${{config.bounds[0].name}}...`;
+  syncFreq(); logMessage('info', `Optimizing ${{config.bounds[0].name}} (${{config.algorithm}})...`);
   const {{ job_id }} = await (await fetch('/api/v1/jobs/optimize', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify({{ project: currentProject, config }}) }})).json();
   const jr = await pollJob(job_id);
-  if(jr && jr.status === 'completed'){{ const res = jr.output.result; const k = config.bounds[0].name; currentProject = res.best_project; renderInspector(); draw(); document.getElementById('status-text').textContent = `Optimized ${{k}}=${{res.best_params[k].toFixed(4)}} (SWR ${{res.best_swr.toFixed(2)}})`; }}
+  if(jr && jr.status === 'completed'){{ const res = jr.output.result; const k = config.bounds[0].name; currentProject = res.best_project; renderInspector(); draw(); logMessage('ok', `Optimized ${{k}}=${{res.best_params[k].toFixed(4)}} (SWR ${{res.best_swr.toFixed(2)}})`); }}
+  else if(jr && jr.status === 'failed'){{ logMessage('error', `Optimize failed: ${{jr.error || 'unknown error'}}`); }}
 }}
 async function toggleNearField(){{
   if(!document.getElementById('toggle-nf').checked){{ draw(); return; }}
-  syncFreq(); document.getElementById('status-text').textContent = 'Computing near-field slice...';
+  syncFreq(); logMessage('info', 'Computing near-field slice...');
   lastNearField = await (await fetch('/api/v1/near-field', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify({{ project: currentProject, freq_mhz: currentProject.frequency.start_mhz }}) }})).json();
-  document.getElementById('status-text').textContent = `Near-field slice ready (${{lastNearField.length}} pts)`;
+  logMessage('ok', `Near-field slice ready (${{lastNearField.length}} pts)`);
   draw();
 }}
 document.getElementById('precision-select').value = prefs.precision;
@@ -832,6 +942,7 @@ pollSystemMetrics();
 setInterval(pollSystemMetrics, 1500);
 connectStatusWs();
 loadTemplates(); renderRecentsMenu(); renderInspector(); applyPaneLayout();
+logMessage('info', 'Red_Nec Studio ready');
 </script>
 </body>
 </html>"#

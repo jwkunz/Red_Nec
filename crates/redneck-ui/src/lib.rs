@@ -1,10 +1,12 @@
 //! Pure-Rust Leptos WASM UI and `wgpu` 3D viewport for Red_Neck.
 
 pub mod app;
+pub mod editor;
 pub mod theme;
 pub mod viewport;
 
 pub use app::render_app_shell_html;
+pub use editor::{AxisLock, EditorCommand, EditorState, SnapSettings};
 pub use theme::{theme_css_vars, ThemePalette, DARK_THEME};
 pub use viewport::{OrbitCamera, Vertex3D, ViewportScene, WGSL_VIEWPORT_SHADER};
 

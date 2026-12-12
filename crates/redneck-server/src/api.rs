@@ -9,7 +9,10 @@ use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use futures_util::{SinkExt, StreamExt};
-use redneck_core::{lint_project, LintReport, Project};
+use redneck_core::{
+    build_template, lint_project, list_templates, AntennaTemplate, LintReport, Project,
+    TemplateInfo,
+};
 use redneck_solver::{compute_far_field, run_frequency_sweep, solve};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -26,6 +29,8 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/v1/health", get(health))
         .route("/api/v1/openapi.json", get(openapi_schema))
         .route("/api/v1/logo.png", get(serve_logo))
+        .route("/api/v1/templates", get(templates_list))
+        .route("/api/v1/templates/build", post(templates_build))
         .route("/api/v1/projects", get(list_projects).post(create_project))
         .route(
             "/api/v1/projects/{id}",
@@ -58,6 +63,21 @@ async fn health() -> Json<HealthResponse> {
 
 async fn serve_logo() -> Response {
     ([(header::CONTENT_TYPE, "image/png")], LOGO_PNG).into_response()
+}
+
+async fn templates_list() -> Json<Vec<TemplateInfo>> {
+    Json(list_templates())
+}
+
+#[derive(Deserialize)]
+struct BuildTemplateReq {
+    template: AntennaTemplate,
+    freq_mhz: Option<f64>,
+}
+
+async fn templates_build(Json(req): Json<BuildTemplateReq>) -> Json<Project> {
+    let f = req.freq_mhz.unwrap_or(146.0);
+    Json(build_template(req.template, f))
 }
 
 async fn index_html() -> Html<String> {

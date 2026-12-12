@@ -7,6 +7,7 @@ pub mod geometry;
 pub mod linter;
 pub mod nec;
 pub mod project;
+pub mod templates;
 
 pub use error::CoreError;
 pub use export::{
@@ -22,6 +23,7 @@ pub use project::{
     Excitation, FrequencySpec, GroundModel, Load, Project, TransmissionLine, TwoPortNetwork,
     SCHEMA_VERSION,
 };
+pub use templates::{build_template, list_templates, AntennaTemplate, TemplateInfo};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 

@@ -9,3 +9,7 @@ description = "Electromagnetic MoM/RWG/MLFMM solver with CPU and wgpu backends f
 
 [dependencies]
 redneck-core.workspace = true
+num-complex.workspace = true
+rayon.workspace = true
+serde.workspace = true
+thiserror.workspace = true

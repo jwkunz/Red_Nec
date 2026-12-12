@@ -1,5 +1,17 @@
 //! Electromagnetic MoM, surface patch/RWG, and GPU/CPU compute solver.
 
+pub mod error;
+pub mod linalg;
+pub mod mom;
+
+pub use error::SolverError;
+pub use linalg::{DenseMatrix, LuFactorization};
+pub use mom::{
+    assemble_free_space_matrix, assemble_rhs, assemble_segment_greens, averaged_greens_function,
+    build_rooftop_bases, reconstruct_segment_currents, solve_free_space, AssembledRhs,
+    FeedpointResult, RooftopBasis, SolveResult, EPS0, ETA0, MU0,
+};
+
 pub fn solver_version() -> &'static str {
     let _ = redneck_core::VERSION;
     env!("CARGO_PKG_VERSION")

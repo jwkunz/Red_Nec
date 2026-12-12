@@ -8,6 +8,7 @@ use rayon::prelude::*;
 use redneck_core::{Excitation, Project, SegmentSoA, Vec3, SPEED_OF_LIGHT};
 use serde::{Deserialize, Serialize};
 
+use crate::compute::{solve_linear_system, PrecisionMode, SolveOptions};
 use crate::error::SolverError;
 use crate::ground::{mirror_z, GroundContext};
 use crate::linalg::{DenseMatrix, LuFactorization};
@@ -644,6 +645,15 @@ pub fn solve_free_space(project: &Project, freq_mhz: f64) -> Result<SolveResult,
 
 /// Solves a [`Project`] at `freq_mhz` with full ground models, loads, TL/NT, and symmetry.
 pub fn solve(project: &Project, freq_mhz: f64) -> Result<SolveResult, SolverError> {
+    solve_with_options(project, freq_mhz, &SolveOptions::default())
+}
+
+/// Solves a [`Project`] at `freq_mhz` with explicit [`SolveOptions`] (precision & backend).
+pub fn solve_with_options(
+    project: &Project,
+    freq_mhz: f64,
+    options: &SolveOptions,
+) -> Result<SolveResult, SolverError> {
     if freq_mhz <= 0.0 || !freq_mhz.is_finite() {
         return Err(SolverError::InvalidFrequency(freq_mhz));
     }
@@ -678,15 +688,20 @@ pub fn solve(project: &Project, freq_mhz: f64) -> Result<SolveResult, SolverErro
 
     let mut backend_name = "cpu-rayon-lu".to_string();
     let (basis_currents, linear_residual, port_net_currents) = if port_net.is_empty() {
-        if let Some(sym) = PlanarSymmetry::detect(&soa, &bases, !has_ground) {
-            let sol = sym.solve_block_diagonal(&z_mat, &rhs)?;
-            let res = z_mat.relative_residual(&sol, &rhs);
-            backend_name = "cpu-rayon-sym-lu".to_string();
-            (sol, res, Vec::new())
+        if options.precision == PrecisionMode::StrictF64 {
+            if let Some(sym) = PlanarSymmetry::detect(&soa, &bases, !has_ground) {
+                let sol = sym.solve_block_diagonal(&z_mat, &rhs)?;
+                let res = z_mat.relative_residual(&sol, &rhs);
+                backend_name = "cpu-rayon-sym-lu".to_string();
+                (sol, res, Vec::new())
+            } else {
+                let (sol, res, bname) = solve_linear_system(&z_mat, &rhs, options)?;
+                backend_name = bname;
+                (sol, res, Vec::new())
+            }
         } else {
-            let lu = LuFactorization::factorize(&z_mat)?;
-            let sol = lu.solve(&rhs);
-            let res = z_mat.relative_residual(&sol, &rhs);
+            let (sol, res, bname) = solve_linear_system(&z_mat, &rhs, options)?;
+            backend_name = bname;
             (sol, res, Vec::new())
         }
     } else {
@@ -735,7 +750,7 @@ pub fn solve(project: &Project, freq_mhz: f64) -> Result<SolveResult, SolverErro
         input_power_watts,
         linear_residual,
         backend: backend_name,
-        precision: "strict-f64".to_string(),
+        precision: options.precision.label().to_string(),
     })
 }
 

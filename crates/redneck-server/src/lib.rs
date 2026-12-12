@@ -93,6 +93,7 @@ mod tests {
             project: proj,
             freq_mhz: Some(300.0),
             include_far_field: false,
+            precision: redneck_solver::PrecisionMode::Mixed,
         })
         .unwrap();
         let req_str = format!(

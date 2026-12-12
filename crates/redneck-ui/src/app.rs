@@ -60,6 +60,7 @@ footer {{ grid-column: 1 / -1; background: var(--bg-surface); border-top: 1px so
       <button onclick="undoEdit()">Undo</button>
       <button onclick="redoEdit()">Redo</button>
       <button onclick="resetCamera()">Reset</button>
+      <select id="precision-select" title="Numerical Precision"><option value="strict_f64">Strict f64</option><option value="mixed">Mixed (f32+f64)</option><option value="fast_f32">Fast f32</option></select>
       <button onclick="runSweep()">Sweep</button>
       <button class="primary" onclick="runSolve()">Solve</button>
     </div>
@@ -261,7 +262,8 @@ async function runSolve(){{
   syncFreq(); document.getElementById('status-text').textContent = 'Solving...';
   const lint = await (await fetch('/api/v1/lint', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify(currentProject) }})).json();
   document.getElementById('lint-box').textContent = `${{lint.segment_count}} segs, ${{lint.diagnostics.length}} diagnostic(s)`;
-  const {{ job_id }} = await (await fetch('/api/v1/jobs/solve', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify({{ project: currentProject, freq_mhz: currentProject.frequency.start_mhz, include_far_field: true }}) }})).json();
+  const prec = document.getElementById('precision-select').value || 'strict_f64';
+  const {{ job_id }} = await (await fetch('/api/v1/jobs/solve', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify({{ project: currentProject, freq_mhz: currentProject.frequency.start_mhz, include_far_field: true, precision: prec }}) }})).json();
   const jr = await pollJob(job_id);
   if(jr && jr.status === 'completed'){{ const r = jr.output.result; lastSolve = r; const z = r.feedpoints[0].impedance; lastFarField = jr.output.far_field;
     document.getElementById('res-z').textContent = `${{z.re.toFixed(2)}} ${{z.im>=0?'+':'-'}} j${{Math.abs(z.im).toFixed(2)}} Ω`;

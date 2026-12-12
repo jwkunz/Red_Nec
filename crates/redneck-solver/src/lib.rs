@@ -1,5 +1,6 @@
 //! Electromagnetic MoM, surface patch/RWG, and GPU/CPU compute solver.
 
+pub mod compute;
 pub mod error;
 pub mod fields;
 pub mod ground;
@@ -8,6 +9,11 @@ pub mod loads;
 pub mod mom;
 pub mod symmetry;
 
+pub use compute::{
+    plan_vram_tiling, solve_linear_system, ComputeBackend, DenseMatrixF32, LuFactorizationF32,
+    PrecisionMode, SolveOptions, VramTilePlan, WGSL_FAR_FIELD_SHADER, WGSL_MATVEC_SHADER,
+    WGSL_Z_FILL_SHADER,
+};
 pub use error::SolverError;
 pub use fields::{
     compute_far_field, compute_near_field, compute_polar_cut_metrics, eval_far_field_direction,
@@ -23,8 +29,8 @@ pub use loads::{
 pub use mom::{
     assemble_free_space_matrix, assemble_matrix, assemble_rhs, assemble_segment_greens,
     averaged_greens_function, build_rooftop_bases, build_rooftop_bases_with_ground,
-    reconstruct_segment_currents, solve, solve_free_space, AssembledRhs, FeedpointResult,
-    RooftopBasis, SolveResult, EPS0, ETA0, MU0,
+    reconstruct_segment_currents, solve, solve_free_space, solve_with_options, AssembledRhs,
+    FeedpointResult, RooftopBasis, SolveResult, EPS0, ETA0, MU0,
 };
 pub use symmetry::{PlanarSymmetry, SymmetryPlane};
 

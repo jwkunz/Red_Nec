@@ -13,7 +13,9 @@ use redneck_core::{
     lint_project, parse_nec, Excitation, ExprValue, ExprVec3, FrequencySpec, GeometryCommand,
     Project, Severity,
 };
-use redneck_solver::{compute_far_field, run_frequency_sweep, solve};
+use redneck_solver::{
+    compute_far_field, run_frequency_sweep, solve_with_options, PrecisionMode, SolveOptions,
+};
 
 #[derive(Parser, Debug)]
 #[command(
@@ -34,6 +36,23 @@ enum OutputFormat {
     Nec,
 }
 
+#[derive(Clone, Copy, Debug, ValueEnum)]
+enum CliPrecision {
+    StrictF64,
+    Mixed,
+    FastF32,
+}
+
+impl From<CliPrecision> for PrecisionMode {
+    fn from(p: CliPrecision) -> Self {
+        match p {
+            CliPrecision::StrictF64 => PrecisionMode::StrictF64,
+            CliPrecision::Mixed => PrecisionMode::Mixed,
+            CliPrecision::FastF32 => PrecisionMode::FastF32,
+        }
+    }
+}
+
 #[derive(Subcommand, Debug)]
 enum Commands {
     /// Solve a .nec or .redneck.json antenna model at a single frequency.
@@ -49,6 +68,9 @@ enum Commands {
         /// Output format (json or csv for currents)
         #[arg(long, value_enum, default_value_t = OutputFormat::Json)]
         format: OutputFormat,
+        /// Numerical precision mode
+        #[arg(long, value_enum, default_value_t = CliPrecision::StrictF64)]
+        precision: CliPrecision,
         /// Also compute far-field grid and export CSV to this path
         #[arg(long)]
         far_field_csv: Option<PathBuf>,
@@ -143,11 +165,16 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             freq_mhz,
             output,
             format,
+            precision,
             far_field_csv,
         } => {
             let project = load_project(&input)?;
             let freq = freq_mhz.unwrap_or(project.frequency.start_mhz);
-            let res = solve(&project, freq).map_err(|e| e.to_string())?;
+            let opts = SolveOptions {
+                precision: precision.into(),
+                ..SolveOptions::default()
+            };
+            let res = solve_with_options(&project, freq, &opts).map_err(|e| e.to_string())?;
             let soa = project.compile_segments(freq).map_err(|e| e.to_string())?;
 
             if let Some(ff_path) = far_field_csv {
@@ -298,7 +325,10 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             let t0 = Instant::now();
             let mut last_res = None;
             for _ in 0..count {
-                last_res = Some(solve(&proj, 300.0).map_err(|e| e.to_string())?);
+                last_res = Some(
+                    solve_with_options(&proj, 300.0, &SolveOptions::default())
+                        .map_err(|e| e.to_string())?,
+                );
             }
             let elapsed = t0.elapsed();
             let per_iter_ms = elapsed.as_secs_f64() * 1000.0 / (count as f64);

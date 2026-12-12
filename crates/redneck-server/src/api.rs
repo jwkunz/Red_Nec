@@ -14,7 +14,8 @@ use redneck_core::{
     TemplateInfo,
 };
 use redneck_solver::{
-    compute_far_field, compute_near_field, run_frequency_sweep, solve, NearFieldPoint,
+    compute_far_field, compute_near_field, run_frequency_sweep, solve, solve_with_options,
+    NearFieldPoint, PrecisionMode, SolveOptions,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -223,6 +224,8 @@ pub struct SolveJobRequest {
     pub freq_mhz: Option<f64>,
     #[serde(default)]
     pub include_far_field: bool,
+    #[serde(default)]
+    pub precision: PrecisionMode,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -257,6 +260,10 @@ async fn submit_solve_job(
         let freq = req.freq_mhz.unwrap_or(req.project.frequency.start_mhz);
         let project = req.project;
         let include_ff = req.include_far_field;
+        let options = SolveOptions {
+            precision: req.precision,
+            ..SolveOptions::default()
+        };
         let cancel_bg = cancel.clone();
 
         let res = tokio::task::spawn_blocking(move || {
@@ -264,7 +271,7 @@ async fn submit_solve_job(
                 return Err("cancelled".to_string());
             }
             let soa = project.compile_segments(freq).map_err(|e| e.to_string())?;
-            let solved = solve(&project, freq).map_err(|e| e.to_string())?;
+            let solved = solve_with_options(&project, freq, &options).map_err(|e| e.to_string())?;
             let ff = if include_ff {
                 let theta: Vec<f64> = (0..=36).map(|i| (i * 5) as f64).collect();
                 let phi: Vec<f64> = (0..72).map(|i| (i * 5) as f64).collect();

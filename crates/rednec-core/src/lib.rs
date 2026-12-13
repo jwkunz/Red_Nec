@@ -24,8 +24,9 @@ pub use linter::{
     lint_excitations, lint_ports, lint_project, lint_segments, Diagnostic, LintReport, Severity,
 };
 pub use materials::{
-    resolve_dielectric_material, standard_dielectric_presets, AnisotropyTensor, CustomMaterial,
-    DielectricSlab, DispersionModel,
+    resolve_conductor_material, resolve_dielectric_material, standard_conductor_presets,
+    standard_dielectric_presets, AnisotropyTensor, ConductorAssignment, ConductorMaterial,
+    CustomMaterial, DielectricSlab, DispersionModel, RoughnessModel,
 };
 pub use mesh::{parse_obj, parse_stl_ascii, SurfacePatch, TriMesh};
 pub use nec::{export_nec, parse_nec};

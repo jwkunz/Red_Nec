@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::SolverError;
 use crate::ground::GroundContext;
 use crate::linalg::{DenseMatrix, LuFactorization};
-use crate::loads::{apply_loads_to_matrix, compute_segment_loads};
+use crate::loads::{apply_loads_to_matrix, compute_conductor_loads, compute_segment_loads};
 use crate::mom::{assemble_matrix, build_rooftop_bases_with_ground, reconstruct_segment_currents};
 use crate::nec4::{
     apply_stepped_radius_junction_correction, compute_sheath_impedances_with_materials,
@@ -111,6 +111,12 @@ pub fn extract_sparameters(project: &Project, freq_mhz: f64) -> Result<SParamPoi
 
     let mut z_mat = assemble_matrix(&soa, &bases, freq_mhz, project.extended_kernel, &ground);
     let mut seg_loads = compute_segment_loads(&soa, &project.loads, freq_mhz);
+    let cond_loads = compute_conductor_loads(
+        &soa,
+        &project.conductor_assignments,
+        &project.conductor_materials,
+        freq_mhz,
+    );
     let sheath_loads = compute_sheath_impedances_with_materials(
         &soa,
         &project.sheaths,
@@ -124,12 +130,13 @@ pub fn extract_sparameters(project: &Project, freq_mhz: f64) -> Result<SParamPoi
         &project.custom_materials,
         freq_mhz,
     );
-    for ((zl, zs), zsl) in seg_loads
+    for (((zl, zc), zs), zsl) in seg_loads
         .iter_mut()
+        .zip(cond_loads.iter())
         .zip(sheath_loads.iter())
         .zip(slab_loads.iter())
     {
-        *zl += *zs + *zsl;
+        *zl += *zc + *zs + *zsl;
     }
     apply_loads_to_matrix(&mut z_mat, &bases, &seg_loads);
     apply_stepped_radius_junction_correction(&mut z_mat, &soa, &bases, freq_mhz);

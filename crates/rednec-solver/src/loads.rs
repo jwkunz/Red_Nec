@@ -4,7 +4,10 @@ use std::collections::HashMap;
 use std::f64::consts::PI;
 
 use num_complex::Complex64;
-use rednec_core::{Load, SegmentSoA, TransmissionLine, TwoPortNetwork, SPEED_OF_LIGHT};
+use rednec_core::{
+    resolve_conductor_material, ConductorAssignment, ConductorMaterial, Load, SegmentSoA,
+    TransmissionLine, TwoPortNetwork, SPEED_OF_LIGHT,
+};
 
 use crate::error::SolverError;
 use crate::linalg::DenseMatrix;
@@ -91,6 +94,33 @@ pub fn compute_segment_loads(soa: &SegmentSoA, loads: &[Load], freq_mhz: f64) ->
     }
 
     z_load
+}
+
+/// Computes per-segment series impedances from named [`ConductorAssignment`] entries
+/// (standard metal presets, roughness, plating, Litz strands, and sheet resistance).
+pub fn compute_conductor_loads(
+    soa: &SegmentSoA,
+    assignments: &[ConductorAssignment],
+    custom_conductors: &[ConductorMaterial],
+    freq_mhz: f64,
+) -> Vec<Complex64> {
+    let n = soa.len();
+    let mut z_cond = vec![Complex64::new(0.0, 0.0); n];
+    if assignments.is_empty() {
+        return z_cond;
+    }
+    for asn in assignments {
+        let Some(mat) = resolve_conductor_material(&asn.material_name, custom_conductors) else {
+            continue;
+        };
+        for (idx, zc) in z_cond.iter_mut().enumerate() {
+            if !segment_matches_load(soa, idx, asn.tag, asn.seg_start, asn.seg_end) {
+                continue;
+            }
+            *zc += mat.wire_segment_impedance(soa.length[idx], soa.radius[idx], freq_mhz);
+        }
+    }
+    z_cond
 }
 
 /// Computes finite-conductivity wire segment surface impedance using skin-depth transition.

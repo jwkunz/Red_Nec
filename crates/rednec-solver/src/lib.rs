@@ -32,8 +32,8 @@ pub use iterative::{
 };
 pub use linalg::{DenseMatrix, LuFactorization};
 pub use loads::{
-    apply_loads_to_matrix, assemble_port_networks, compute_segment_loads, skin_effect_impedance,
-    PortNetworkSystem,
+    apply_loads_to_matrix, assemble_port_networks, compute_conductor_loads, compute_segment_loads,
+    skin_effect_impedance, PortNetworkSystem,
 };
 pub use mom::{
     assemble_free_space_matrix, assemble_matrix, assemble_rhs, assemble_segment_greens,

@@ -229,6 +229,7 @@ footer {{ grid-column: 1 / -1; background: var(--bg-surface); border-top: 1px so
         <button class="prim-btn" data-prim="transform" onclick="openPrimitiveWizard('transform')" title="Transform / Array (GM) [T]"><span class="hk">T</span><svg viewBox="0 0 24 24"><rect x="4" y="11" width="7" height="7"/><rect x="13" y="5" width="7" height="7" stroke-dasharray="2 2"/><path d="M9 11 L13 8"/></svg><span>Move</span></button>
         <button class="prim-btn" data-prim="reflect" onclick="openPrimitiveWizard('reflect')" title="Reflect Symmetry (GX) [R]"><span class="hk">R</span><svg viewBox="0 0 24 24"><line x1="12" y1="3" x2="12" y2="21" stroke-dasharray="2 2"/><polygon points="4,17 9,7 9,17"/><polygon points="20,17 15,7 15,17"/></svg><span>Mirror</span></button>
         <button class="prim-btn" data-prim="load" onclick="openPrimitiveWizard('load')" title="Add Impedance Load (LD) [L]"><span class="hk">L</span><svg viewBox="0 0 24 24"><polyline points="2,12 6,12 8,7 11,17 14,7 17,17 19,12 22,12"/></svg><span>Load</span></button>
+        <button class="prim-btn" data-prim="conductor" onclick="openPrimitiveWizard('conductor')" title="Assign Conductor Metal / Roughness [C]"><span class="hk">C</span><svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="2"/><line x1="8" y1="10" x2="16" y2="10"/><line x1="8" y1="14" x2="14" y2="14"/></svg><span>Metal</span></button>
       </div>
       <div class="ribbon-sep"></div>
       <div class="ribbon-group">
@@ -595,6 +596,8 @@ function normalizeProject(p){{
     if(!Array.isArray(p.sheaths)) p.sheaths = [];
     if(!Array.isArray(p.dielectric_slabs)) p.dielectric_slabs = [];
     if(!Array.isArray(p.custom_materials)) p.custom_materials = [];
+    if(!Array.isArray(p.conductor_materials)) p.conductor_materials = [];
+    if(!Array.isArray(p.conductor_assignments)) p.conductor_assignments = [];
     if(!Array.isArray(p.ports)) p.ports = [];
     if(!Array.isArray(p.field_monitors)) p.field_monitors = [];
     if(!Array.isArray(p.transmission_lines)) p.transmission_lines = [];
@@ -751,7 +754,7 @@ let currentProject = {{
   excitations: [],
   ports: [{{ name: 'Port 1', tag: 1, segment: 11, mode: 'driving', z0_ohm: 50.0, voltage: [1.0, 0.0] }}],
   field_monitors: [],
-  loads: [], sheaths: [], dielectric_slabs: [], custom_materials: [], patches: [], meshes: [], transmission_lines: [], networks: [], ground: {{ type: 'free_space' }}, extended_kernel: false
+  loads: [], sheaths: [], dielectric_slabs: [], custom_materials: [], conductor_materials: [], conductor_assignments: [], patches: [], meshes: [], transmission_lines: [], networks: [], ground: {{ type: 'free_space' }}, extended_kernel: false
 }};
 
 function closeMenus(){{ document.querySelectorAll('.menu-item.open').forEach(el => el.classList.remove('open')); }}
@@ -1254,14 +1257,16 @@ function renderElementTree(){{
   const patches = currentProject.patches || [];
   const loads = currentProject.loads || [];
   const tls = currentProject.transmission_lines || [];
+  const condAsns = currentProject.conductor_assignments || [];
+  const condMats = currentProject.conductor_materials || [];
   const customMats = currentProject.custom_materials || [];
   const ports = currentProject.ports || [];
   const exs = currentProject.excitations || [];
   const monitors = currentProject.field_monitors || [];
 
-  const condCount = geom.length + patches.length + loads.length + tls.length;
+  const condCount = geom.length + patches.length + loads.length + tls.length + condAsns.length;
   const dielCount = sheaths.length + slabs.length + (currentProject.ground && currentProject.ground.type !== 'free_space' ? 1 : 0);
-  const matTotal = dielCount + condCount + customMats.length;
+  const matTotal = dielCount + condCount + customMats.length + condMats.length;
   const bcTotal = ports.length + exs.length + monitors.length;
 
   // 1. Materials
@@ -1328,17 +1333,34 @@ function renderElementTree(){{
       () => {{ pushUndo(); currentProject.transmission_lines.splice(idx, 1); renderElementTree(); draw(); }}
     ));
   }});
+  condAsns.forEach((ca, idx) => {{
+    const segTxt = ca.seg_start > 0 ? `segs ${{ca.seg_start}}..${{ca.seg_end || ca.seg_start}}` : 'all segs';
+    condFolder.body.appendChild(makeTreeItem(
+      `Metal: ${{ca.material_name}} (Tag ${{ca.tag}})`,
+      segTxt,
+      () => openPrimitiveWizard('conductor', idx),
+      () => {{ pushUndo(); currentProject.conductor_assignments.splice(idx, 1); renderElementTree(); logMessage('info', `Removed conductor '${{ca.material_name}}'`); }}
+    ));
+  }});
   if(!condFolder.body.children.length) condFolder.body.innerHTML = '<div class="tree-empty">No conductors</div>';
   matFolder.body.appendChild(condFolder.wrap);
 
   // 1c. Materials \ Custom
-  const custFolder = makeTreeFolder('mat_custom', 'Custom', customMats.length, true, 'material');
+  const custFolder = makeTreeFolder('mat_custom', 'Custom', customMats.length + condMats.length, true, 'material');
   customMats.forEach((m, i) => {{
     custFolder.body.appendChild(makeTreeItem(
       m.name,
       `εr=${{m.eps_r}}, μr=${{m.mu_r}}, σ=${{m.sigma_s_per_m}} S/m`,
       () => openPrimitiveWizard('material', i),
       () => {{ pushUndo(); currentProject.custom_materials.splice(i, 1); renderElementTree(); logMessage('info', `Removed material '${{m.name}}'`); }}
+    ));
+  }});
+  condMats.forEach((cm, i) => {{
+    custFolder.body.appendChild(makeTreeItem(
+      `Metal: ${{cm.name}}`,
+      `σ=${{cm.sigma_s_per_m}} S/m, roughness=${{(cm.roughness && cm.roughness.type) || 'smooth'}}`,
+      null,
+      () => {{ pushUndo(); currentProject.conductor_materials.splice(i, 1); renderElementTree(); logMessage('info', `Removed custom metal '${{cm.name}}'`); }}
     ));
   }});
   if(!custFolder.body.children.length) custFolder.body.innerHTML = '<div class="tree-empty">No custom materials</div>';
@@ -1795,6 +1817,22 @@ function getWizardSteps(kind){{
         {{ id: 'c_farad', label: 'C (F)', row: 'ld2' }}
       ]}}
     ],
+    conductor: [
+      {{ title: 'Conductor Metal — Assignment', hint: 'Assign a standard metal preset or custom conductor to wire elements.', fields: [
+        {{ id: 'material_name', label: 'Metal Preset / Custom Name', type: 'select', options: [['Copper','Copper (5.8e7 S/m)'],['Aluminum','Aluminum (3.5e7 S/m)'],['Silver','Silver (6.3e7 S/m)'],['Gold','Gold (4.1e7 S/m)'],['Brass','Brass (1.5e7 S/m)'],['Stainless Steel (304)','Stainless Steel 304'],['Copper-Clad Steel (CCS)','Copper-Clad Steel (CCS)'],['Silver-Plated Copper','Silver-Plated Copper'],['Litz Wire (660/46)','Litz Wire (660/46)'],['PEC','PEC (Lossless)'],['__custom__','Define Custom Metal...']], row: 'cm0' }},
+        {{ id: 'tag', label: 'Tag (0=all)', type: 'number', row: 'cm1' }},
+        {{ id: 'seg_start', label: 'Seg Start (0=all)', type: 'number', row: 'cm1' }},
+        {{ id: 'seg_end', label: 'Seg End', type: 'number', row: 'cm1' }}
+      ]}},
+      {{ title: 'Conductor Metal — Roughness, Plating & Litz (Custom)', hint: 'Used when defining a custom metal (Hammerstad-Jensen/Groiss roughness, plating, Litz, or sheet R).', fields: [
+        {{ id: 'custom_name', label: 'Custom Name', row: 'cm2' }},
+        {{ id: 'sigma', label: 'Conductivity σ (S/m)', row: 'cm2' }},
+        {{ id: 'roughness_type', label: 'Roughness Model', type: 'select', options: [['smooth','Smooth'],['hammerstad_jensen','Hammerstad-Jensen'],['groiss','Groiss']], row: 'cm3' }},
+        {{ id: 'rq_um', label: 'RMS Roughness Rq (μm)', row: 'cm3' }},
+        {{ id: 'litz_strands', label: 'Litz Strands', type: 'number', row: 'cm4' }},
+        {{ id: 'sheet_r', label: 'Sheet R (Ω/sq, opt)', row: 'cm4' }}
+      ]}}
+    ],
     sheath: [
       {{ title: 'Dielectric Sheath (IS) — Target', hint: 'Attach a NEC-4 dielectric/ferrite jacket to wire segments.', fields: [
         {{ id: 'tag', label: 'Tag', type: 'number', row: 'sh0' }},
@@ -1875,6 +1913,7 @@ function defaultWizardData(kind, editIdx){{
   if(kind === 'transform') return {{ tx: '0.5 * lambda', ty: '0', tz: '0', rx: '0', ry: '0', rz: '0', repeat_count: 1, tag_increment: 10, start_tag: 0 }};
   if(kind === 'reflect') return {{ tag_increment: 10, reflect_x: true, reflect_y: false, reflect_z: false }};
   if(kind === 'load'){{ const ld = hasEdit ? currentProject.loads[editIdx] : null; return ld ? {{ load_type: ld.type, tag: ld.tag, seg_start: ld.seg_start, seg_end: ld.seg_end, r_ohm: ld.r_ohm ?? ld.sigma_s_per_m ?? (ld.z_ohm ? cx(ld.z_ohm).re : 50), l_henry: ld.l_henry ?? (ld.z_ohm ? cx(ld.z_ohm).im : 0), c_farad: ld.c_farad ?? 0 }} : {{ load_type: 'series_rlc', tag: 1, seg_start: 1, seg_end: 1, r_ohm: '50', l_henry: '0', c_farad: '0' }}; }}
+  if(kind === 'conductor'){{ const ca = hasEdit ? currentProject.conductor_assignments[editIdx] : null; return ca ? {{ material_name: ca.material_name, tag: ca.tag, seg_start: ca.seg_start, seg_end: ca.seg_end, custom_name: ca.material_name, sigma: '5.8e7', roughness_type: 'smooth', rq_um: '0', litz_strands: 1, sheet_r: '' }} : {{ material_name: 'Copper', tag: 0, seg_start: 0, seg_end: 0, custom_name: 'RoughCopper', sigma: '5.8e7', roughness_type: 'hammerstad_jensen', rq_um: '1.5', litz_strands: 1, sheet_r: '' }}; }}
   if(kind === 'sheath'){{ const sh = hasEdit ? currentProject.sheaths[editIdx] : null; return sh ? {{ tag: sh.tag, seg_start: sh.seg_start, seg_end: sh.seg_end, material_name: sh.material_name || '', eps_r: sh.eps_r, tan_delta: sh.tan_delta ?? 0, sigma_s_per_m: sh.sigma_s_per_m, outer_radius_m: sh.outer_radius_m }} : {{ tag: 1, seg_start: 1, seg_end: 21, material_name: 'PTFE (Teflon)', eps_r: '2.1', tan_delta: '0.0002', sigma_s_per_m: '0', outer_radius_m: '0.003' }}; }}
   if(kind === 'slab'){{ const sl = hasEdit ? currentProject.dielectric_slabs[editIdx] : null; return sl ? {{ name: sl.name, cx: sl.center[0], cy: sl.center[1], cz: sl.center[2], sx: sl.size[0], sy: sl.size[1], sz: sl.size[2], material_name: sl.material_name || '', eps_r: sl.eps_r, tan_delta: sl.tan_delta ?? 0, mu_r: sl.mu_r ?? 1, mu_r_imag: sl.mu_r_imag ?? 0 }} : {{ name: `Slab ${{(currentProject.dielectric_slabs || []).length + 1}}`, cx: '0', cy: '0', cz: '-0.02', sx: '0.4', sy: '0.4', sz: '0.016', material_name: 'FR4', eps_r: '4.4', tan_delta: '0.02', mu_r: '1', mu_r_imag: '0' }}; }}
   if(kind === 'material'){{ const m = hasEdit ? currentProject.custom_materials[editIdx] : null; return m ? {{ name: m.name, eps_r: m.eps_r, tan_delta: m.tan_delta ?? 0, sigma_s_per_m: m.sigma_s_per_m ?? 0, mu_r: m.mu_r ?? 1, mu_r_imag: m.mu_r_imag ?? 0, description: m.description || '', disp_type: (m.dispersion && m.dispersion.type) || 'constant', disp_p1: (m.dispersion && m.dispersion.eps_inf) ?? 2.0, disp_p2: (m.dispersion && m.dispersion.delta_eps) ?? 0.0, disp_p3: (m.dispersion && (m.dispersion.tau_s ?? m.dispersion.f0_ghz)) ?? 1e-11, disp_p4: (m.dispersion && m.dispersion.gamma_ghz) ?? 0.5, aniso_eps: m.anisotropy ? m.anisotropy.diag_eps_r.join(',') : '' }} : {{ name: 'CustomSub', eps_r: '4.4', tan_delta: '0.02', sigma_s_per_m: '0', mu_r: '1.0', mu_r_imag: '0', description: 'Custom RF dielectric', disp_type: 'constant', disp_p1: '2.0', disp_p2: '0', disp_p3: '1e-11', disp_p4: '0.5', aniso_eps: '' }}; }}
@@ -1971,6 +2010,18 @@ function commitPrimitiveWizard(){{
     const r = numEval(data.r_ohm, 50), l = numEval(data.l_henry, 0), c = numEval(data.c_farad, 0);
     const ld = data.load_type === 'conductivity' ? {{ type: 'conductivity', tag, seg_start, seg_end, sigma_s_per_m: r }} : (data.load_type === 'fixed_impedance' ? {{ type: 'fixed_impedance', tag, seg_start, seg_end, z_ohm: [r, l] }} : {{ type: data.load_type, tag, seg_start, seg_end, r_ohm: r, l_henry: l, c_farad: c }});
     if(editIdx >= 0) currentProject.loads[editIdx] = ld; else currentProject.loads.push(ld);
+  }} else if(kind === 'conductor'){{
+    let matName = data.material_name || 'Copper';
+    if(matName === '__custom__'){{
+      matName = String(data.custom_name || 'CustomMetal').trim();
+      const rt = data.roughness_type || 'smooth';
+      const rq = Math.max(0, numEval(data.rq_um, 0));
+      const roughness = rt === 'hammerstad_jensen' ? {{ type: 'hammerstad_jensen', rq_um: rq }} : (rt === 'groiss' ? {{ type: 'groiss', rq_um: rq }} : {{ type: 'smooth' }});
+      const sr = String(data.sheet_r || '').trim();
+      currentProject.conductor_materials.push({{ name: matName, is_pec: false, sigma_s_per_m: Math.max(1, numEval(data.sigma, 5.8e7)), mu_r: 1.0, roughness, plating_sigma_s_per_m: null, plating_thickness_um: null, litz_strands: Math.max(1, Number(data.litz_strands) || 1), sheet_resistance_ohm_per_sq: sr ? Math.max(0, numEval(sr, 0)) : null, description: 'Custom conductor' }});
+    }}
+    const ca = {{ tag: Math.max(0, Number(data.tag) || 0), seg_start: Math.max(0, Number(data.seg_start) || 0), seg_end: Math.max(0, Number(data.seg_end) || 0), material_name: matName }};
+    if(editIdx >= 0) currentProject.conductor_assignments[editIdx] = ca; else currentProject.conductor_assignments.push(ca);
   }} else if(kind === 'sheath'){{
     const mname = String(data.material_name || '').trim() || null;
     const sh = {{ tag: Math.max(0, Number(data.tag) || 1), seg_start: Math.max(1, Number(data.seg_start) || 1), seg_end: Math.max(1, Number(data.seg_end) || 1), eps_r: Math.max(1.0, numEval(data.eps_r, 3.5)), tan_delta: Math.max(0, numEval(data.tan_delta, 0)), sigma_s_per_m: Math.max(0, numEval(data.sigma_s_per_m, 0)), outer_radius_m: Math.max(1e-5, numEval(data.outer_radius_m, 0.003)), material_name: mname }};
@@ -2041,7 +2092,7 @@ document.addEventListener('keydown', e => {{
   const tag = (document.activeElement && document.activeElement.tagName || '').toLowerCase();
   if(tag === 'input' || tag === 'textarea' || tag === 'select' || e.ctrlKey || e.metaKey || e.altKey) return;
   if(document.querySelector('.modal-backdrop.open')) return;
-  const map = {{ w:'wire', a:'arc', h:'helix', p:'patch', t:'transform', r:'reflect', l:'load', i:'sheath', b:'slab', m:'material', o:'port', e:'excitation', n:'monitor' }};
+  const map = {{ w:'wire', a:'arc', h:'helix', p:'patch', t:'transform', r:'reflect', l:'load', c:'conductor', i:'sheath', b:'slab', m:'material', o:'port', e:'excitation', n:'monitor' }};
   const prim = map[e.key.toLowerCase()];
   if(prim){{ e.preventDefault(); openPrimitiveWizard(prim); }}
 }});

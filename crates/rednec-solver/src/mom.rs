@@ -12,7 +12,9 @@ use crate::compute::{solve_linear_system, PrecisionMode, SolveOptions};
 use crate::error::SolverError;
 use crate::ground::{mirror_z, GroundContext};
 use crate::linalg::{DenseMatrix, LuFactorization};
-use crate::loads::{apply_loads_to_matrix, assemble_port_networks, compute_segment_loads};
+use crate::loads::{
+    apply_loads_to_matrix, assemble_port_networks, compute_conductor_loads, compute_segment_loads,
+};
 use crate::nec4::{
     apply_stepped_radius_junction_correction, compute_sheath_impedances_with_materials,
     compute_slab_impedances,
@@ -733,6 +735,12 @@ pub fn solve_with_options(
 
     let mut z_mat = assemble_matrix(&soa, &bases, freq_mhz, project.extended_kernel, &ground);
     let mut seg_loads = compute_segment_loads(&soa, &project.loads, freq_mhz);
+    let cond_loads = compute_conductor_loads(
+        &soa,
+        &project.conductor_assignments,
+        &project.conductor_materials,
+        freq_mhz,
+    );
     let sheath_loads = compute_sheath_impedances_with_materials(
         &soa,
         &project.sheaths,
@@ -746,12 +754,13 @@ pub fn solve_with_options(
         &project.custom_materials,
         freq_mhz,
     );
-    for ((zl, zs), zsl) in seg_loads
+    for (((zl, zc), zs), zsl) in seg_loads
         .iter_mut()
+        .zip(cond_loads.iter())
         .zip(sheath_loads.iter())
         .zip(slab_loads.iter())
     {
-        *zl += *zs + *zsl;
+        *zl += *zc + *zs + *zsl;
     }
 
     // Apply network port terminations and collect driving port excitations

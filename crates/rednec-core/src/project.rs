@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::CoreError;
 use crate::expr::{EvalContext, Variable};
 use crate::geometry::{compile_geometry, GeometryCommand, SegmentSoA};
-use crate::materials::{CustomMaterial, DielectricSlab};
+use crate::materials::{ConductorAssignment, ConductorMaterial, CustomMaterial, DielectricSlab};
 use crate::mesh::{SurfacePatch, TriMesh};
 
 /// Current `.rednec.json` schema version.
@@ -355,6 +355,10 @@ pub struct Project {
     #[serde(default)]
     pub custom_materials: Vec<CustomMaterial>,
     #[serde(default)]
+    pub conductor_materials: Vec<ConductorMaterial>,
+    #[serde(default)]
+    pub conductor_assignments: Vec<ConductorAssignment>,
+    #[serde(default)]
     pub ports: Vec<Port>,
     #[serde(default)]
     pub field_monitors: Vec<FieldMonitor>,
@@ -385,6 +389,8 @@ impl Default for Project {
             sheaths: Vec::new(),
             dielectric_slabs: Vec::new(),
             custom_materials: Vec::new(),
+            conductor_materials: Vec::new(),
+            conductor_assignments: Vec::new(),
             ports: Vec::new(),
             field_monitors: Vec::new(),
             transmission_lines: Vec::new(),

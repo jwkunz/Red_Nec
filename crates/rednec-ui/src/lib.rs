@@ -81,6 +81,8 @@ mod tests {
         assert!(html.contains("differential_pair"));
         assert!(html.contains("dielectric_slabs"));
         assert!(html.contains("data-prim=\"slab\""));
+        assert!(html.contains("conductor_assignments"));
+        assert!(html.contains("data-prim=\"conductor\""));
         assert!(html.contains("modal-element-editor"));
         assert!(html.contains("modal-excitation-editor"));
         assert!(html.contains("openElementEditor"));

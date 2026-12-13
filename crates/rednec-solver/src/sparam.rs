@@ -57,7 +57,7 @@ pub fn extract_sparameters(project: &Project, freq_mhz: f64) -> Result<SParamPoi
     if freq_mhz <= 0.0 || !freq_mhz.is_finite() {
         return Err(SolverError::InvalidFrequency(freq_mhz));
     }
-    let ports: &[Port] = &project.ports;
+    let ports: Vec<Port> = project.effective_ports();
     if ports.is_empty() {
         return Err(SolverError::InvalidConfig(
             "at least one Port is required for S-parameter extraction".to_string(),
@@ -80,7 +80,7 @@ pub fn extract_sparameters(project: &Project, freq_mhz: f64) -> Result<SParamPoi
     // Resolve port segment indices (and optional negative terminal for differential pairs)
     let mut port_segs: Vec<(usize, Option<usize>)> = Vec::with_capacity(ports.len());
     let mut z0_ohms = Vec::with_capacity(ports.len());
-    for p in ports {
+    for p in &ports {
         let pos_idx = soa.resolve_segment_index(p.tag, p.segment).ok_or(
             SolverError::InvalidExcitationSegment {
                 tag: p.tag,
@@ -217,7 +217,8 @@ pub fn extract_sparameters(project: &Project, freq_mhz: f64) -> Result<SParamPoi
 
 /// Runs a multi-frequency N-port S/Z/Y sweep across `project.frequency` in parallel.
 pub fn run_sparam_sweep(project: &Project) -> Result<SParamSweepResult, SolverError> {
-    if project.ports.is_empty() {
+    let ports = project.effective_ports();
+    if ports.is_empty() {
         return Err(SolverError::InvalidConfig(
             "at least one Port is required for S-parameter sweep".to_string(),
         ));
@@ -228,9 +229,9 @@ pub fn run_sparam_sweep(project: &Project) -> Result<SParamSweepResult, SolverEr
         .map(|&f| extract_sparameters(project, f))
         .collect();
     Ok(SParamSweepResult {
-        port_names: project.ports.iter().map(|p| p.name.clone()).collect(),
-        n_ports: project.ports.len(),
-        z0_ohms: project.ports.iter().map(|p| p.z0_ohm.max(1e-3)).collect(),
+        port_names: ports.iter().map(|p| p.name.clone()).collect(),
+        n_ports: ports.len(),
+        z0_ohms: ports.iter().map(|p| p.z0_ohm.max(1e-3)).collect(),
         points: points?,
     })
 }

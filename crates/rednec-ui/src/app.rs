@@ -2402,8 +2402,9 @@ async function runParameterSweep(paramName, start, end, count, z0Override){{
 }}
 async function runSParams(){{
   if(!inspectPassed){{ logMessage('warn', 'S-parameter extraction locked out: run Inspect with 0 warnings/errors first'); return; }}
-  if(!(currentProject.ports || []).length){{ logMessage('warn', 'Add at least one Port under Boundary Conditions \\ Ports first'); return; }}
-  syncFreq(); logMessage('info', `Extracting ${{currentProject.ports.length}}-port S-parameter matrix...`);
+  const nPorts = (currentProject.ports || []).length || (currentProject.excitations || []).filter(e => e.type === 'voltage_source' || e.type === 'current_slope_source').length;
+  if(!nPorts){{ logMessage('warn', 'Add at least one Port under Boundary Conditions \\ Ports first'); return; }}
+  syncFreq(); logMessage('info', `Extracting ${{nPorts}}-port S-parameter matrix...`);
   const resp = await fetch('/api/v1/jobs/sparams', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify({{ project: currentProject }}) }});
   if(!resp.ok){{
     const errData = await resp.json().catch(() => ({{ error: resp.statusText }}));

@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::expr::{ExprValue, Variable};
 use crate::geometry::{ExprVec3, GeometryCommand};
-use crate::project::{Excitation, FrequencySpec, GroundModel, Project, TransmissionLine};
+use crate::project::{FrequencySpec, GroundModel, Port, Project, TransmissionLine};
 
 /// Identifier for a built-in parametric antenna template.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -160,11 +160,8 @@ pub fn build_template(template: AntennaTemplate, freq_mhz: f64) -> Project {
                 length_ratio: None,
                 radius_ratio: None,
             });
-            proj.excitations.push(Excitation::VoltageSource {
-                tag: 1,
-                segment: 11,
-                voltage: Complex64::new(1.0, 0.0),
-            });
+            proj.ports
+                .push(Port::driving("Port 1", 1, 11, Complex64::new(1.0, 0.0)));
         }
         AntennaTemplate::FoldedDipole => {
             proj.name = format!("Folded Dipole ({f:.1} MHz)");
@@ -250,11 +247,8 @@ pub fn build_template(template: AntennaTemplate, freq_mhz: f64) -> Project {
                 length_ratio: None,
                 radius_ratio: None,
             });
-            proj.excitations.push(Excitation::VoltageSource {
-                tag: 1,
-                segment: 10,
-                voltage: Complex64::new(1.0, 0.0),
-            });
+            proj.ports
+                .push(Port::driving("Port 1", 1, 10, Complex64::new(1.0, 0.0)));
         }
         AntennaTemplate::MonopoleRadials => {
             proj.name = format!("Quarter-Wave Monopole ({f:.1} MHz)");
@@ -338,11 +332,8 @@ pub fn build_template(template: AntennaTemplate, freq_mhz: f64) -> Project {
                     radius_ratio: None,
                 });
             }
-            proj.excitations.push(Excitation::VoltageSource {
-                tag: 1,
-                segment: 1,
-                voltage: Complex64::new(1.0, 0.0),
-            });
+            proj.ports
+                .push(Port::driving("Port 1", 1, 1, Complex64::new(1.0, 0.0)));
         }
         AntennaTemplate::YagiUda3El => {
             proj.name = format!("3-Element Yagi-Uda ({f:.1} MHz)");
@@ -464,11 +455,8 @@ pub fn build_template(template: AntennaTemplate, freq_mhz: f64) -> Project {
                 length_ratio: None,
                 radius_ratio: None,
             });
-            proj.excitations.push(Excitation::VoltageSource {
-                tag: 2,
-                segment: 8,
-                voltage: Complex64::new(1.0, 0.0),
-            });
+            proj.ports
+                .push(Port::driving("Port 1", 2, 8, Complex64::new(1.0, 0.0)));
         }
         AntennaTemplate::Lpda => {
             proj.name = format!("4-Element LPDA ({f:.1} MHz)");
@@ -580,11 +568,8 @@ pub fn build_template(template: AntennaTemplate, freq_mhz: f64) -> Project {
                     });
                 }
             }
-            proj.excitations.push(Excitation::VoltageSource {
-                tag: 4,
-                segment: 6,
-                voltage: Complex64::new(1.0, 0.0),
-            });
+            proj.ports
+                .push(Port::driving("Port 1", 4, 6, Complex64::new(1.0, 0.0)));
         }
         AntennaTemplate::QuadLoop => {
             proj.name = format!("Full-Wave Quad Loop ({f:.1} MHz)");
@@ -634,11 +619,8 @@ pub fn build_template(template: AntennaTemplate, freq_mhz: f64) -> Project {
                     radius_ratio: None,
                 });
             }
-            proj.excitations.push(Excitation::VoltageSource {
-                tag: 1,
-                segment: 5,
-                voltage: Complex64::new(1.0, 0.0),
-            });
+            proj.ports
+                .push(Port::driving("Port 1", 1, 5, Complex64::new(1.0, 0.0)));
         }
         AntennaTemplate::DeltaLoop => {
             proj.name = format!("Full-Wave Delta Loop ({f:.1} MHz)");
@@ -691,11 +673,8 @@ pub fn build_template(template: AntennaTemplate, freq_mhz: f64) -> Project {
                     radius_ratio: None,
                 });
             }
-            proj.excitations.push(Excitation::VoltageSource {
-                tag: 1,
-                segment: 6,
-                voltage: Complex64::new(1.0, 0.0),
-            });
+            proj.ports
+                .push(Port::driving("Port 1", 1, 6, Complex64::new(1.0, 0.0)));
         }
         AntennaTemplate::Helical => {
             proj.name = format!("Axial-Mode Helical ({f:.1} MHz)");
@@ -774,11 +753,8 @@ pub fn build_template(template: AntennaTemplate, freq_mhz: f64) -> Project {
                 translate: ExprVec3::new(0.0, 0.0, "stem_h"),
                 start_tag: 2,
             });
-            proj.excitations.push(Excitation::VoltageSource {
-                tag: 1,
-                segment: 1,
-                voltage: Complex64::new(1.0, 0.0),
-            });
+            proj.ports
+                .push(Port::driving("Port 1", 1, 1, Complex64::new(1.0, 0.0)));
         }
         AntennaTemplate::Discone => {
             proj.name = format!("Wideband Discone ({f:.1} MHz)");
@@ -880,11 +856,8 @@ pub fn build_template(template: AntennaTemplate, freq_mhz: f64) -> Project {
                     radius_ratio: None,
                 });
             }
-            proj.excitations.push(Excitation::VoltageSource {
-                tag: 1,
-                segment: 2,
-                voltage: Complex64::new(1.0, 0.0),
-            });
+            proj.ports
+                .push(Port::driving("Port 1", 1, 2, Complex64::new(1.0, 0.0)));
         }
         AntennaTemplate::PhasedArray => {
             proj.name = format!("2-Element Phased Array ({f:.1} MHz)");
@@ -948,16 +921,10 @@ pub fn build_template(template: AntennaTemplate, freq_mhz: f64) -> Project {
                 length_ratio: None,
                 radius_ratio: None,
             });
-            proj.excitations.push(Excitation::VoltageSource {
-                tag: 1,
-                segment: 8,
-                voltage: Complex64::new(1.0, 0.0),
-            });
-            proj.excitations.push(Excitation::VoltageSource {
-                tag: 2,
-                segment: 8,
-                voltage: Complex64::new(1.0, 0.0),
-            });
+            proj.ports
+                .push(Port::driving("Port 1", 1, 8, Complex64::new(1.0, 0.0)));
+            proj.ports
+                .push(Port::driving("Port 2", 2, 8, Complex64::new(1.0, 0.0)));
         }
     }
 
@@ -986,7 +953,7 @@ mod tests {
                 info.id,
                 soa.len()
             );
-            assert!(!proj.excitations.is_empty());
+            assert!(!proj.ports.is_empty());
         }
     }
 }

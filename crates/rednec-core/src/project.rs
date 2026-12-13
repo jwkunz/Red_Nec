@@ -277,6 +277,26 @@ pub struct Port {
 }
 
 impl Port {
+    /// Creates a standard 50-Ohm driving lumped delta-gap port.
+    pub fn driving(name: impl Into<String>, tag: u32, segment: usize, voltage: Complex64) -> Self {
+        Self {
+            name: name.into(),
+            kind: PortKind::LumpedDeltaGap,
+            tag,
+            segment,
+            neg_tag: None,
+            neg_segment: None,
+            mode: PortMode::Driving,
+            z0_ohm: 50.0,
+            voltage,
+            amplitude: 1.0,
+            phase_deg: 0.0,
+            load_impedance: Complex64::new(0.0, 0.0),
+            load_l_henry: 0.0,
+            load_c_farad: 0.0,
+        }
+    }
+
     /// Computes the effective complex driving voltage including amplitude and phase weighting.
     pub fn effective_voltage(&self) -> Complex64 {
         let ph = self.phase_deg.to_radians();
@@ -463,6 +483,44 @@ impl Project {
                     .map(|(val, min, max)| (k.clone(), val, min, max))
             })
             .collect()
+    }
+
+    /// Returns configured [`Port`] entries, or synthesizes 50-Ohm ports from legacy
+    /// voltage/current-slope excitations when `self.ports` is empty.
+    pub fn effective_ports(&self) -> Vec<Port> {
+        if !self.ports.is_empty() {
+            return self.ports.clone();
+        }
+        let mut derived = Vec::new();
+        for ex in &self.excitations {
+            match ex {
+                Excitation::VoltageSource {
+                    tag,
+                    segment,
+                    voltage,
+                } => {
+                    let idx = derived.len() + 1;
+                    derived.push(Port::driving(
+                        format!("Port {idx}"),
+                        *tag,
+                        *segment,
+                        *voltage,
+                    ));
+                }
+                Excitation::CurrentSlopeSource {
+                    tag,
+                    segment,
+                    voltage,
+                } => {
+                    let idx = derived.len() + 1;
+                    let mut p = Port::driving(format!("Port {idx}"), *tag, *segment, *voltage);
+                    p.kind = PortKind::CurrentSlope;
+                    derived.push(p);
+                }
+                _ => {}
+            }
+        }
+        derived
     }
 
     /// Evaluates variables and compiles geometry into a `SegmentSoA` at `freq_mhz`.

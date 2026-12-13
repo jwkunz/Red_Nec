@@ -643,10 +643,10 @@ async fn submit_sparam_job(
     State(state): State<AppState>,
     Json(req): Json<SParamJobRequest>,
 ) -> Response {
-    if req.project.ports.is_empty() {
+    if req.project.effective_ports().is_empty() {
         return (
             StatusCode::BAD_REQUEST,
-            Json(json!({ "error": "At least one Port is required for S-parameter extraction" })),
+            Json(json!({ "error": "At least one Port or Voltage/Current-Slope excitation is required for S-parameter extraction" })),
         )
             .into_response();
     }
@@ -699,7 +699,7 @@ async fn submit_sparam_job(
             if cancel_bg.load(Ordering::SeqCst) {
                 return Err("cancelled".to_string());
             }
-            let n_ports = project.ports.len();
+            let n_ports = project.effective_ports().len();
             state_bg.update_stage(
                 &id_bg,
                 "sweep",

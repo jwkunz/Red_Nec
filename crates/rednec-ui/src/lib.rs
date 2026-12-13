@@ -93,6 +93,17 @@ mod tests {
         assert!(html.contains("openExcitationEditor"));
         assert!(html.contains("pane-feedpoint"));
         assert!(html.contains("Feedpoint Analysis"));
+        assert!(html.contains("pane-network-params"));
+        assert!(html.contains("Network Parameters"));
+        assert!(html.contains("net-matrix-container"));
+        assert!(html.contains("net-matrix-type"));
+        assert!(html.contains("net-display-fmt"));
+        assert!(html.contains("net-freq-idx"));
+        assert!(html.contains("sparam-canvas"));
+        assert!(html.contains("btn-export-snp"));
+        assert!(html.contains("terminateSelectedPorts"));
+        assert!(html.contains("setPortMode"));
+        assert!(html.contains("renderNetworkParams"));
         assert!(html.contains("pane-pattern-analysis"));
         assert!(html.contains("Pattern Analysis"));
         assert!(html.contains("pane-plots"));

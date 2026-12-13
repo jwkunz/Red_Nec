@@ -90,6 +90,20 @@ main {{ position: relative; background: #0a0909; overflow: hidden; }}
 .port-short {{ background: #1e3a8a; color: #dbeafe; }}
 .port-open {{ background: #3b271e; color: #d8bc90; }}
 .port-complex_load {{ background: #581c87; color: #f3e8ff; }}
+.port-term-bar {{ display: flex; flex-wrap: wrap; gap: 3px; margin: 4px 0 6px; padding: 4px; background: var(--bg-primary); border: 1px solid var(--border-umber); border-radius: 5px; align-items: center; }}
+.port-term-bar button {{ padding: 2px 5px; font-size: 10px; font-weight: 600; }}
+.port-term-sel {{ padding: 1px 4px; font-size: 10px; max-width: 82px; }}
+.net-controls {{ display: flex; gap: 4px; margin-bottom: 6px; }}
+.net-controls select {{ padding: 3px 6px; font-size: 11px; flex: 1; }}
+.net-matrix-wrap {{ overflow-x: auto; background: var(--bg-primary); border: 1px solid var(--border-umber); border-radius: 6px; padding: 4px; }}
+.net-matrix {{ width: 100%; border-collapse: collapse; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 10px; }}
+.net-matrix th {{ color: var(--text-muted); padding: 3px 4px; text-align: center; border-bottom: 1px solid var(--border-umber); font-weight: 600; }}
+.net-matrix td {{ padding: 4px 5px; text-align: center; border: 1px solid rgba(59,39,30,0.45); cursor: pointer; transition: outline 0.12s ease; }}
+.net-matrix td:hover {{ outline: 1px solid var(--text-primary); }}
+.net-matrix td.selected-cell {{ outline: 2px solid #f2e2c4; }}
+.net-cell-val {{ display: block; color: var(--text-primary); font-weight: 600; }}
+.net-cell-sub {{ display: block; font-size: 9px; color: var(--text-secondary); }}
+.net-meta {{ display: flex; justify-content: space-between; font-size: 10px; color: var(--text-muted); margin-top: 5px; font-family: ui-monospace, SFMono-Regular, monospace; }}
 .wizard-overlay {{ display: none; position: absolute; top: 12px; right: 12px; width: 320px; max-width: calc(100% - 24px); background: rgba(20, 16, 16, 0.95); border: 1px solid var(--border-bronze); border-radius: 9px; padding: 12px 14px; box-shadow: 0 12px 32px rgba(0,0,0,0.8); z-index: 30; }}
 .wizard-overlay.open {{ display: block; }}
 .wizard-head {{ display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-umber); padding-bottom: 6px; margin-bottom: 8px; }}
@@ -195,6 +209,7 @@ footer {{ grid-column: 1 / -1; background: var(--bg-surface); border-top: 1px so
         <button class="menu-action" onclick="togglePane('viewport')"><span>Viewport</span><span id="chk-pane-viewport">&#10003;</span></button>
         <div class="menu-sep"></div>
         <button class="menu-action" onclick="togglePane('feedpoint')"><span>Feedpoint Analysis</span><span id="chk-pane-feedpoint">&#10003;</span></button>
+        <button class="menu-action" onclick="togglePane('networkParams')"><span>Network Parameters</span><span id="chk-pane-networkParams">&#10003;</span></button>
         <button class="menu-action" onclick="togglePane('patternAnalysis')"><span>Pattern Analysis</span><span id="chk-pane-patternAnalysis">&#10003;</span></button>
         <button class="menu-action" onclick="togglePane('plots')"><span>Plots</span><span id="chk-pane-plots">&#10003;</span></button>
         <button class="menu-action" onclick="togglePane('messages')"><span>Messages</span><span id="chk-pane-messages">&#10003;</span></button>
@@ -250,6 +265,7 @@ footer {{ grid-column: 1 / -1; background: var(--bg-surface); border-top: 1px so
       <button onclick="redoEdit()">Redo</button>
       <button onclick="resetCamera()">Reset View</button>
       <button id="btn-sweep" onclick="openSweepModal()" disabled>Sweep</button>
+      <button id="btn-sparams" onclick="runSParams()" disabled>S-Params</button>
       <button onclick="openOptimizeModal()">Optimize</button>
       <button id="btn-inspect" onclick="runInspect()">Inspect</button>
       <button class="primary" id="btn-solve" onclick="runSolve()" disabled>Solve</button>
@@ -300,6 +316,17 @@ footer {{ grid-column: 1 / -1; background: var(--bg-surface); border-top: 1px so
       <div class="metric"><span>SWR (<span id="z0-label">50</span> &Omega;)</span><strong id="res-swr">--</strong></div>
       <div class="metric"><span>Backend / Prec</span><strong id="res-backend">--</strong></div>
       <div class="metric"><span>Residual</span><strong id="res-res">--</strong></div>
+    </section>
+    <section class="panel-card" id="pane-network-params">
+      <div class="panel-title"><span>Network Parameters</span><span style="display:flex;gap:4px"><button id="btn-extract-sparams" onclick="runSParams()" disabled>Extract</button><button id="btn-export-snp" onclick="exportTouchstoneSnp()" disabled>.sNp</button></span></div>
+      <div class="net-controls">
+        <select id="net-matrix-type" onchange="renderNetworkParams()" title="Matrix Type"><option value="s">S-Matrix</option><option value="z">Z-Matrix (&Omega;)</option><option value="y">Y-Matrix (S)</option></select>
+        <select id="net-display-fmt" onchange="renderNetworkParams()" title="Number Format"><option value="db_deg">dB / &ang;&deg;</option><option value="mag_deg">Mag / &ang;&deg;</option><option value="re_im">Re + jIm</option></select>
+        <select id="net-freq-idx" onchange="renderNetworkParams()" title="Frequency Point"><option value="0">-- MHz</option></select>
+      </div>
+      <div class="net-matrix-wrap" id="net-matrix-container"><div class="tree-empty">Run S-Params to compute N&times;N matrix</div></div>
+      <div class="net-meta"><span id="net-selected-lbl">Trace: S11</span><span id="net-health-lbl">Passivity: --</span></div>
+      <div class="plot-box"><canvas id="sparam-canvas" class="plot-canvas" style="height:130px"></canvas></div>
     </section>
     <section class="panel-card" id="pane-pattern-analysis">
       <div class="panel-title">Pattern Analysis</div>
@@ -558,10 +585,14 @@ let activeWizard = null;
 let treeCollapsed = {{}};
 let monitorResults = [];
 let monitorVisible = {{}};
+let lastSParams = null;
+let lastTouchstone = null;
+let selectedNetCell = [0, 0];
+let selectedPortIndices = new Set();
 let paneVisibility = {{
   freq: true, overlay: true, variables: true, elements: true,
   viewport: true,
-  feedpoint: true, patternAnalysis: true, plots: true, messages: true,
+  feedpoint: true, networkParams: true, patternAnalysis: true, plots: true, messages: true,
   status: true
 }};
 let prefs = Object.assign({{ z0: 50, precision: 'strict_f64', projection: 'orthographic', axisAlpha: 0.28, showGrid: true, showAxes: true }}, JSON.parse(localStorage.getItem('rednec_prefs') || '{{}}'));
@@ -775,7 +806,8 @@ document.querySelectorAll('.modal-backdrop').forEach(el => el.addEventListener('
 const PANE_MAP = [
   ['freq', 'pane-freq'], ['overlay', 'pane-overlay'], ['variables', 'pane-variables'],
   ['elements', 'pane-elements'], ['viewport', 'pane-viewport'],
-  ['feedpoint', 'pane-feedpoint'], ['patternAnalysis', 'pane-pattern-analysis'],
+  ['feedpoint', 'pane-feedpoint'], ['networkParams', 'pane-network-params'],
+  ['patternAnalysis', 'pane-pattern-analysis'],
   ['plots', 'pane-plots'], ['messages', 'pane-messages'], ['status', 'pane-status']
 ];
 function applyPaneLayout(){{
@@ -788,7 +820,7 @@ function applyPaneLayout(){{
   }}
   const leftVis = paneVisibility.freq || paneVisibility.overlay || paneVisibility.variables || paneVisibility.elements;
   const midVis = paneVisibility.viewport;
-  const rightVis = paneVisibility.feedpoint || paneVisibility.patternAnalysis || paneVisibility.plots || paneVisibility.messages;
+  const rightVis = paneVisibility.feedpoint || paneVisibility.networkParams || paneVisibility.patternAnalysis || paneVisibility.plots || paneVisibility.messages;
   document.getElementById('col-left').classList.toggle('pane-hidden', !leftVis);
   document.getElementById('col-right').classList.toggle('pane-hidden', !rightVis);
   const cols = [];
@@ -826,8 +858,13 @@ function clearSimulationData(){{
   lastNearField = null;
   monitorResults = [];
   monitorVisible = {{}};
+  lastSParams = null;
+  lastTouchstone = null;
+  selectedNetCell = [0, 0];
+  selectedPortIndices = new Set();
   inspectPassed = false;
   updateSolveLockout();
+  renderNetworkParams();
   const nf = document.getElementById('toggle-nf');
   if(nf) nf.checked = false;
   ['res-z', 'res-swr', 'res-backend', 'res-res', 'res-gain', 'res-peak-dir', 'res-eff', 'res-prad'].forEach(id => {{
@@ -1035,7 +1072,7 @@ async function confirmRunOptimize(){{
 function updateSolveLockout(){{
   const locked = !inspectPassed;
   const tip = locked ? 'Run Inspect with 0 warnings and 0 errors to unlock Solve' : '';
-  ['btn-solve', 'btn-sweep', 'menu-solve', 'menu-sweep', 'menu-sparams', 'menu-monitors'].forEach(id => {{
+  ['btn-solve', 'btn-sweep', 'btn-sparams', 'btn-extract-sparams', 'menu-solve', 'menu-sweep', 'menu-sparams', 'menu-monitors'].forEach(id => {{
     const el = document.getElementById(id);
     if(el){{ el.disabled = locked; el.title = tip; }}
   }});
@@ -1400,6 +1437,11 @@ function renderElementTree(){{
 
   // 2a. Boundary Conditions \ Ports
   const portsFolder = makeTreeFolder('bc_ports', 'Ports', ports.length + exs.length, true, 'port');
+  if(ports.length){{
+    const termBar = document.createElement('div'); termBar.className = 'port-term-bar';
+    termBar.innerHTML = `<span style="font-size:10px;color:var(--text-muted);margin-right:2px">Terminate:</span><button onclick="terminateSelectedPorts('driving')" title="Set selected ports to Driving">Drive</button><button onclick="terminateSelectedPorts('absorbing')" title="Terminate selected ports with matched Z0">Match Z0</button><button onclick="terminateSelectedPorts('short')" title="Short-circuit selected ports">Short</button><button onclick="terminateSelectedPorts('open')" title="Open-circuit selected ports">Open</button><button onclick="terminateSelectedPorts('complex_load')" title="Terminate selected ports with Complex Load">Load</button>`;
+    portsFolder.body.appendChild(termBar);
+  }}
   ports.forEach((pt, i) => {{
     const mode = pt.mode || 'driving';
     const pkind = pt.kind || 'lumped_delta_gap';
@@ -1410,13 +1452,29 @@ function renderElementTree(){{
     const sub = mode === 'driving'
       ? `Tag ${{pt.tag}}:${{pt.segment}}${{diffTxt}} · ${{pkind.replace(/_/g,' ')}} · Z0=${{pt.z0_ohm}}Ω · V=${{v.re.toFixed(1)}}${{v.im>=0?'+':'-'}}j${{Math.abs(v.im).toFixed(1)}}V${{ampPh}}`
       : (mode === 'complex_load' ? `Tag ${{pt.tag}}:${{pt.segment}}${{diffTxt}} · Z_L=${{cx(pt.load_impedance ?? [0,0]).re}}+j${{cx(pt.load_impedance ?? [0,0]).im}}Ω` : `Tag ${{pt.tag}}:${{pt.segment}}${{diffTxt}} · Z0=${{pt.z0_ohm}}Ω`);
-    portsFolder.body.appendChild(makeTreeItem(
+    const item = makeTreeItem(
       pt.name || `Port ${{i+1}}`,
       sub,
       () => openPrimitiveWizard('port', i),
-      () => {{ pushUndo(); currentProject.ports.splice(i, 1); renderElementTree(); draw(); logMessage('info', `Removed port '${{pt.name}}'`); }},
+      () => {{ pushUndo(); currentProject.ports.splice(i, 1); selectedPortIndices.delete(i); renderElementTree(); draw(); logMessage('info', `Removed port '${{pt.name}}'`); }},
       badge
-    ));
+    );
+    const chk = document.createElement('input');
+    chk.type = 'checkbox';
+    chk.checked = selectedPortIndices.has(i);
+    chk.title = 'Select port for termination';
+    chk.style.width = 'auto';
+    chk.onchange = () => {{ if(chk.checked) selectedPortIndices.add(i); else selectedPortIndices.delete(i); }};
+    item.insertBefore(chk, item.firstChild);
+    const sel = document.createElement('select');
+    sel.className = 'port-term-sel';
+    sel.title = 'Port Termination Mode';
+    [['driving','Driving'],['absorbing','Match Z0'],['short','Short'],['open','Open'],['complex_load','Load']].forEach(([mv, ml]) => {{
+      const o = document.createElement('option'); o.value = mv; o.textContent = ml; if(mv === mode) o.selected = true; sel.appendChild(o);
+    }});
+    sel.onchange = () => setPortMode(i, sel.value);
+    item.insertBefore(sel, item.children[item.children.length - 2]);
+    portsFolder.body.appendChild(item);
   }});
   exs.forEach((ex, idx) => {{
     let title = ex.type, detail = '';
@@ -2356,8 +2414,16 @@ async function runSParams(){{
   const jr = await pollJob(job_id);
   if(jr && jr.status === 'completed'){{
     const res = jr.output.result;
-    const snp = jr.output.touchstone;
+    lastSParams = res;
+    lastTouchstone = jr.output.touchstone;
+    selectedNetCell = [0, 0];
     const n = res.n_ports;
+    const fSel = document.getElementById('net-freq-idx');
+    if(fSel){{
+      fSel.innerHTML = '';
+      res.points.forEach((pt, idx) => {{ const o = document.createElement('option'); o.value = String(idx); o.textContent = `${{pt.frequency_mhz.toFixed(2)}} MHz`; fSel.appendChild(o); }});
+    }}
+    renderNetworkParams();
     if(res.points.length){{
       lastSweep = {{ z0_ohm: res.z0_ohms[0] || 50, points: res.points.map(p => ({{ frequency_mhz: p.frequency_mhz, gamma: p.s_matrix[0] }})) }};
       drawSmith();
@@ -2366,12 +2432,128 @@ async function runSParams(){{
       let msg = `${{n}}-port S-params extracted (${{res.points.length}} freqs): S11=${{s11Db}} dB`;
       if(n >= 2){{ const s21 = cx(res.points[0].s_matrix[n]); const s21Db = (20 * Math.log10(Math.max(1e-9, Math.hypot(s21.re, s21.im)))).toFixed(2); msg += `, S21=${{s21Db}} dB`; }}
       logMessage('ok', msg);
-      const fname = `${{(currentProject.name || 'antenna').replace(/[^a-zA-Z0-9_-]/g,'_')}}.s${{n}}p`;
-      downloadBlob(fname, snp, 'text/plain');
     }}
   }} else if(jr && jr.status === 'failed'){{
     logMessage('error', `S-parameter extraction failed: ${{jr.error || 'unknown error'}}`);
   }}
+}}
+function setPortMode(idx, mode){{
+  const pt = currentProject.ports && currentProject.ports[idx];
+  if(!pt) return;
+  pushUndo();
+  pt.mode = mode;
+  renderElementTree(); draw();
+  logMessage('info', `Port '${{pt.name || ('Port ' + (idx + 1))}}' terminated as ${{mode.replace('_',' ')}}`);
+}}
+function terminateSelectedPorts(mode){{
+  const ports = currentProject.ports || [];
+  if(!ports.length) return;
+  const targets = selectedPortIndices.size > 0 ? Array.from(selectedPortIndices).filter(i => i >= 0 && i < ports.length) : ports.map((_, i) => i);
+  if(!targets.length) return;
+  pushUndo();
+  targets.forEach(i => {{ ports[i].mode = mode; }});
+  renderElementTree(); draw();
+  logMessage('info', `Terminated ${{targets.length}} port(s) as ${{mode.replace('_',' ')}}`);
+}}
+function exportTouchstoneSnp(){{
+  if(!lastSParams || !lastTouchstone){{ logMessage('warn', 'Extract S-parameters before exporting Touchstone'); return; }}
+  const fname = `${{(currentProject.name || 'antenna').replace(/[^a-zA-Z0-9_-]/g,'_')}}.s${{lastSParams.n_ports}}p`;
+  downloadBlob(fname, lastTouchstone, 'text/plain');
+  logMessage('ok', `Exported ${{fname}}`);
+}}
+function selectNetCell(r, c){{
+  selectedNetCell = [r, c];
+  renderNetworkParams();
+  if(lastSParams && lastSParams.points.length && r === c){{
+    const n = lastSParams.n_ports;
+    lastSweep = {{ z0_ohm: lastSParams.z0_ohms[r] || 50, points: lastSParams.points.map(p => ({{ frequency_mhz: p.frequency_mhz, gamma: p.s_matrix[r * n + c] }})) }};
+    drawSmith();
+  }}
+}}
+function renderNetworkParams(){{
+  const wrap = document.getElementById('net-matrix-container');
+  const expBtn = document.getElementById('btn-export-snp');
+  if(expBtn) expBtn.disabled = !lastSParams;
+  if(!wrap) return;
+  if(!lastSParams || !lastSParams.points.length){{
+    wrap.innerHTML = '<div class="tree-empty">Run S-Params to compute N&times;N matrix</div>';
+    const hl = document.getElementById('net-health-lbl'); if(hl) hl.textContent = 'Passivity: --';
+    drawSParamChart();
+    return;
+  }}
+  const mType = (document.getElementById('net-matrix-type') && document.getElementById('net-matrix-type').value) || 's';
+  const fmt = (document.getElementById('net-display-fmt') && document.getElementById('net-display-fmt').value) || 'db_deg';
+  const fIdx = Math.max(0, Math.min(lastSParams.points.length - 1, Number(document.getElementById('net-freq-idx')?.value) || 0));
+  const pt = lastSParams.points[fIdx];
+  const n = lastSParams.n_ports;
+  const mat = mType === 'z' ? pt.z_matrix : (mType === 'y' ? pt.y_matrix : pt.s_matrix);
+  const prefix = mType.toUpperCase();
+  let maxColPwr = 0, maxRecip = 0;
+  for(let j = 0; j < n; j++){{
+    let colP = 0;
+    for(let i = 0; i < n; i++){{
+      const s = cx(pt.s_matrix[i * n + j]);
+      colP += s.re * s.re + s.im * s.im;
+      if(i < j){{ const st = cx(pt.s_matrix[j * n + i]); maxRecip = Math.max(maxRecip, Math.hypot(s.re - st.re, s.im - st.im)); }}
+    }}
+    maxColPwr = Math.max(maxColPwr, colP);
+  }}
+  const hl = document.getElementById('net-health-lbl');
+  if(hl) hl.textContent = `Pass: ${{maxColPwr <= 1.001 ? 'OK' : 'WARN'}} (${{maxColPwr.toFixed(2)}}) · Recip: ${{maxRecip.toExponential(1)}}`;
+  const sl = document.getElementById('net-selected-lbl');
+  if(sl) sl.textContent = `Trace: ${{prefix}}${{selectedNetCell[0]+1}}${{selectedNetCell[1]+1}} @ ${{pt.frequency_mhz.toFixed(1)}} MHz`;
+  let html = '<table class="net-matrix"><thead><tr><th></th>';
+  for(let c = 0; c < n; c++) html += `<th title="${{lastSParams.port_names[c] || ('P'+(c+1))}}">P${{c+1}}</th>`;
+  html += '</tr></thead><tbody>';
+  for(let r = 0; r < n; r++){{
+    html += `<tr><th title="${{lastSParams.port_names[r] || ('P'+(r+1))}}">P${{r+1}}</th>`;
+    for(let c = 0; c < n; c++){{
+      const val = cx(mat[r * n + c]);
+      const mag = Math.hypot(val.re, val.im);
+      const ang = Math.atan2(val.im, val.re) * 180 / Math.PI;
+      const db = 20 * Math.log10(Math.max(1e-9, mag));
+      let topTxt, subTxt;
+      if(fmt === 'db_deg'){{ topTxt = mType === 's' ? `${{db.toFixed(1)}} dB` : `${{mag.toFixed(2)}}`; subTxt = `${{ang.toFixed(0)}}°`; }}
+      else if(fmt === 'mag_deg'){{ topTxt = mag < 0.01 ? mag.toExponential(1) : mag.toFixed(3); subTxt = `${{ang.toFixed(0)}}°`; }}
+      else {{ topTxt = `${{val.re.toFixed(2)}}`; subTxt = `${{val.im >= 0 ? '+' : '-'}}j${{Math.abs(val.im).toFixed(2)}}`; }}
+      const heat = mType === 's' ? Math.max(0, Math.min(1, (db + 40) / 40)) : Math.min(1, Math.log10(1 + mag) / 3);
+      const bg = `rgba(200, 20, 20, ${{(0.08 + 0.52 * heat).toFixed(2)}})`;
+      const selCls = (selectedNetCell[0] === r && selectedNetCell[1] === c) ? 'selected-cell' : '';
+      html += `<td class="${{selCls}}" style="background:${{bg}}" onclick="selectNetCell(${{r}},${{c}})" title="${{prefix}}${{r+1}}${{c+1}} = ${{val.re.toFixed(4)}} ${{val.im>=0?'+':'-'}} j${{Math.abs(val.im).toFixed(4)}}"><span class="net-cell-val">${{topTxt}}</span><span class="net-cell-sub">${{subTxt}}</span></td>`;
+    }}
+    html += '</tr>';
+  }}
+  html += '</tbody></table>';
+  wrap.innerHTML = html;
+  drawSParamChart();
+}}
+function drawSParamChart(){{
+  const c = document.getElementById('sparam-canvas'); if(!c || !paneVisibility.networkParams) return;
+  c.width = c.clientWidth || 300; c.height = c.clientHeight || 130;
+  const g = c.getContext('2d'); g.fillStyle = '#0b0a0a'; g.fillRect(0, 0, c.width, c.height);
+  const pad = 22, w = Math.max(10, c.width - pad * 2), h = Math.max(10, c.height - pad * 2);
+  g.strokeStyle = '#3b271e'; g.strokeRect(pad, pad, w, h);
+  for(let db = -10; db >= -30; db -= 10){{
+    const y = pad + h * ((-db) / 40);
+    g.strokeStyle = 'rgba(59,39,30,0.5)'; g.beginPath(); g.moveTo(pad, y); g.lineTo(pad + w, y); g.stroke();
+  }}
+  if(!lastSParams || !lastSParams.points.length) return;
+  const pts = lastSParams.points, n = lastSParams.n_ports;
+  const [sr, sc] = selectedNetCell;
+  const idx = sr * n + sc;
+  const fMin = pts[0].frequency_mhz, fMax = pts[pts.length - 1].frequency_mhz, fSpan = Math.max(1e-6, fMax - fMin);
+  g.strokeStyle = '#dc2626'; g.lineWidth = 2; g.beginPath();
+  pts.forEach((p, k) => {{
+    const s = cx(p.s_matrix[idx]);
+    const db = Math.max(-40, Math.min(0, 20 * Math.log10(Math.max(1e-9, Math.hypot(s.re, s.im)))));
+    const x = pts.length === 1 ? pad + w * 0.5 : pad + w * ((p.frequency_mhz - fMin) / fSpan);
+    const y = pad + h * ((-db) / 40);
+    if(k === 0) g.moveTo(x, y); else g.lineTo(x, y);
+    g.fillStyle = '#f2e2c4'; g.fillRect(x - 2, y - 2, 4, 4);
+  }});
+  g.stroke();
+  g.fillStyle = '#9c8366'; g.font = '10px ui-monospace, monospace';
+  g.fillText(`S${{sr+1}}${{sc+1}} (0 to -40 dB)`, pad + 4, pad + 11);
 }}
 async function runOptimize(configOverride){{
   let config = configOverride;

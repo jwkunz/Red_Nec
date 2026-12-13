@@ -233,6 +233,7 @@ footer {{ grid-column: 1 / -1; background: var(--bg-surface); border-top: 1px so
       <div class="ribbon-sep"></div>
       <div class="ribbon-group">
         <button class="prim-btn" data-prim="sheath" onclick="openPrimitiveWizard('sheath')" title="Add Dielectric Sheath (IS) [I]"><span class="hk">I</span><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/></svg><span>Sheath</span></button>
+        <button class="prim-btn" data-prim="slab" onclick="openPrimitiveWizard('slab')" title="Add 3D Dielectric Slab [B]"><span class="hk">B</span><svg viewBox="0 0 24 24"><polygon points="4,8 12,4 20,8 12,12"/><polyline points="4,8 4,16 12,20 20,16 20,8"/><line x1="12" y1="12" x2="12" y2="20"/></svg><span>Slab</span></button>
         <button class="prim-btn" data-prim="material" onclick="openPrimitiveWizard('material')" title="Define Custom Material [M]"><span class="hk">M</span><svg viewBox="0 0 24 24"><polygon points="12,3 21,8 12,13 3,8"/><polyline points="3,13 12,18 21,13"/></svg><span>Matl</span></button>
       </div>
       <div class="ribbon-sep"></div>
@@ -592,6 +593,7 @@ function normalizeProject(p){{
     if(!Array.isArray(p.excitations)) p.excitations = [];
     if(!Array.isArray(p.loads)) p.loads = [];
     if(!Array.isArray(p.sheaths)) p.sheaths = [];
+    if(!Array.isArray(p.dielectric_slabs)) p.dielectric_slabs = [];
     if(!Array.isArray(p.custom_materials)) p.custom_materials = [];
     if(!Array.isArray(p.ports)) p.ports = [];
     if(!Array.isArray(p.field_monitors)) p.field_monitors = [];
@@ -749,7 +751,7 @@ let currentProject = {{
   excitations: [],
   ports: [{{ name: 'Port 1', tag: 1, segment: 11, mode: 'driving', z0_ohm: 50.0, voltage: [1.0, 0.0] }}],
   field_monitors: [],
-  loads: [], sheaths: [], custom_materials: [], patches: [], meshes: [], transmission_lines: [], networks: [], ground: {{ type: 'free_space' }}, extended_kernel: false
+  loads: [], sheaths: [], dielectric_slabs: [], custom_materials: [], patches: [], meshes: [], transmission_lines: [], networks: [], ground: {{ type: 'free_space' }}, extended_kernel: false
 }};
 
 function closeMenus(){{ document.querySelectorAll('.menu-item.open').forEach(el => el.classList.remove('open')); }}
@@ -1107,6 +1109,16 @@ function draw(){{
       ctx.fillRect(s[0]-3, s[1]-3, 6, 6);
     }}
   }}
+  for(const sl of (currentProject.dielectric_slabs || [])){{ 
+    const c = sl.center || [0,0,0], sz = sl.size || [0.2,0.2,0.05];
+    const hx = Math.abs(sz[0])*0.5, hy = Math.abs(sz[1])*0.5, hz = Math.abs(sz[2])*0.5;
+    const corners = [
+      [c[0]-hx,c[1]-hy,c[2]-hz],[c[0]+hx,c[1]-hy,c[2]-hz],[c[0]+hx,c[1]+hy,c[2]-hz],[c[0]-hx,c[1]+hy,c[2]-hz],
+      [c[0]-hx,c[1]-hy,c[2]+hz],[c[0]+hx,c[1]-hy,c[2]+hz],[c[0]+hx,c[1]+hy,c[2]+hz],[c[0]-hx,c[1]+hy,c[2]+hz]
+    ];
+    const edges = [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]];
+    edges.forEach(([a,b]) => line3d(corners[a], corners[b], 'rgba(56,189,248,0.45)', 1.2));
+  }}
   const env = evaluateVariablesLocal();
   const segs = compileGeometryLocal(env);
   for(const s of segs){{
@@ -1237,6 +1249,7 @@ function renderElementTree(){{
   const root = document.getElementById('element-tree'); if(!root) return;
   root.innerHTML = '';
   const sheaths = currentProject.sheaths || [];
+  const slabs = currentProject.dielectric_slabs || [];
   const geom = currentProject.geometry || [];
   const patches = currentProject.patches || [];
   const loads = currentProject.loads || [];
@@ -1247,7 +1260,7 @@ function renderElementTree(){{
   const monitors = currentProject.field_monitors || [];
 
   const condCount = geom.length + patches.length + loads.length + tls.length;
-  const dielCount = sheaths.length + (currentProject.ground && currentProject.ground.type !== 'free_space' ? 1 : 0);
+  const dielCount = sheaths.length + slabs.length + (currentProject.ground && currentProject.ground.type !== 'free_space' ? 1 : 0);
   const matTotal = dielCount + condCount + customMats.length;
   const bcTotal = ports.length + exs.length + monitors.length;
 
@@ -1261,11 +1274,21 @@ function renderElementTree(){{
     dielFolder.body.appendChild(makeTreeItem(`Ground (${{g.type}})`, g.eps_r ? `εr=${{g.eps_r}}, σ=${{g.sigma_s_per_m}} S/m` : 'Boundary plane', null, null));
   }}
   sheaths.forEach((sh, i) => {{
+    const matTxt = sh.material_name ? `${{sh.material_name}} · ` : `εr=${{sh.eps_r}}, tanδ=${{sh.tan_delta ?? 0}} · `;
     dielFolder.body.appendChild(makeTreeItem(
       `Sheath #${{i+1}} (Tag ${{sh.tag}})`,
-      `segs ${{sh.seg_start}}..${{sh.seg_end}}, εr=${{sh.eps_r}}, r_out=${{sh.outer_radius_m}}m`,
+      `${{matTxt}}segs ${{sh.seg_start}}..${{sh.seg_end}}, r_out=${{sh.outer_radius_m}}m`,
       () => openPrimitiveWizard('sheath', i),
       () => {{ pushUndo(); currentProject.sheaths.splice(i, 1); renderElementTree(); draw(); logMessage('info', `Removed sheath #${{i+1}}`); }}
+    ));
+  }});
+  slabs.forEach((sl, i) => {{
+    const matTxt = sl.material_name || `εr=${{sl.eps_r}}, μr=${{sl.mu_r ?? 1}}`;
+    dielFolder.body.appendChild(makeTreeItem(
+      sl.name || `Slab #${{i+1}}`,
+      `${{matTxt}} · size (${{sl.size.join('×')}})m`,
+      () => openPrimitiveWizard('slab', i),
+      () => {{ pushUndo(); currentProject.dielectric_slabs.splice(i, 1); renderElementTree(); draw(); logMessage('info', `Removed slab '${{sl.name}}'`); }}
     ));
   }});
   if(!dielFolder.body.children.length) dielFolder.body.innerHTML = '<div class="tree-empty">Free space (no dielectrics)</div>';
@@ -1773,22 +1796,41 @@ function getWizardSteps(kind){{
       ]}}
     ],
     sheath: [
-      {{ title: 'Dielectric Sheath (IS) — Target', hint: 'Attach a NEC-4 dielectric jacket to wire segments.', fields: [
+      {{ title: 'Dielectric Sheath (IS) — Target', hint: 'Attach a NEC-4 dielectric/ferrite jacket to wire segments.', fields: [
         {{ id: 'tag', label: 'Tag', type: 'number', row: 'sh0' }},
         {{ id: 'seg_start', label: 'Seg Start', type: 'number', row: 'sh0' }},
         {{ id: 'seg_end', label: 'Seg End', type: 'number', row: 'sh0' }}
       ]}},
-      {{ title: 'Dielectric Sheath (IS) — Properties', hint: 'Relative permittivity εr, conductivity σ, and outer radius.', fields: [
-        {{ id: 'eps_r', label: 'Rel. Permittivity εr', row: 'sh1' }},
-        {{ id: 'sigma_s_per_m', label: 'Conductivity σ (S/m)', row: 'sh1' }},
-        {{ id: 'outer_radius_m', label: 'Outer Radius (m)', row: 'sh2' }}
+      {{ title: 'Dielectric Sheath (IS) — Material & Radius', hint: 'Choose a preset/custom material name or set εr, tanδ, σ, and outer radius.', fields: [
+        {{ id: 'material_name', label: 'Material Preset (opt, e.g. PTFE (Teflon), FR4, NiZn Ferrite (Mix 43))', row: 'sh1' }},
+        {{ id: 'eps_r', label: 'εr', row: 'sh2' }}, {{ id: 'tan_delta', label: 'tan δ', row: 'sh2' }}, {{ id: 'sigma_s_per_m', label: 'σ (S/m)', row: 'sh2' }},
+        {{ id: 'outer_radius_m', label: 'Outer Radius (m)', row: 'sh3' }}
+      ]}}
+    ],
+    slab: [
+      {{ title: '3D Dielectric Slab — Geometry', hint: 'Axis-aligned 3D dielectric/magnetic substrate volume.', fields: [
+        {{ id: 'name', label: 'Slab Name', row: 'sl0' }},
+        {{ id: 'cx', label: 'Center X', row: 'sl1' }}, {{ id: 'cy', label: 'Center Y', row: 'sl1' }}, {{ id: 'cz', label: 'Center Z', row: 'sl1' }},
+        {{ id: 'sx', label: 'Size X (m)', row: 'sl2' }}, {{ id: 'sy', label: 'Size Y (m)', row: 'sl2' }}, {{ id: 'sz', label: 'Size Z (m)', row: 'sl2' }}
+      ]}},
+      {{ title: '3D Dielectric Slab — Material', hint: 'Assign a preset/custom material or enter εr, tanδ, μr, μr″.', fields: [
+        {{ id: 'material_name', label: 'Material Preset (opt, e.g. FR4, Rogers RO4350B)', row: 'sl3' }},
+        {{ id: 'eps_r', label: 'εr', row: 'sl4' }}, {{ id: 'tan_delta', label: 'tan δ', row: 'sl4' }},
+        {{ id: 'mu_r', label: 'μr′', row: 'sl5' }}, {{ id: 'mu_r_imag', label: 'μr″ (Ferrite Loss)', row: 'sl5' }}
       ]}}
     ],
     material: [
-      {{ title: 'Custom Material', hint: 'Define a named electromagnetic material under Materials \\ Custom.', fields: [
+      {{ title: 'Custom Material — Base Properties', hint: 'Define a dielectric, lossy, dispersive, or ferrite material under Materials \\ Custom.', fields: [
         {{ id: 'name', label: 'Material Name', row: 'm0' }},
-        {{ id: 'eps_r', label: 'εr', row: 'm1' }}, {{ id: 'mu_r', label: 'μr', row: 'm1' }}, {{ id: 'sigma_s_per_m', label: 'σ (S/m)', row: 'm1' }},
-        {{ id: 'description', label: 'Description', row: 'm2' }}
+        {{ id: 'eps_r', label: 'εr', row: 'm1' }}, {{ id: 'tan_delta', label: 'tan δ', row: 'm1' }}, {{ id: 'sigma_s_per_m', label: 'σ (S/m)', row: 'm1' }},
+        {{ id: 'mu_r', label: 'μr′', row: 'm2' }}, {{ id: 'mu_r_imag', label: 'μr″ (Magnetic Loss)', row: 'm2' }},
+        {{ id: 'description', label: 'Description', row: 'm3' }}
+      ]}},
+      {{ title: 'Custom Material — Dispersion & Anisotropy', hint: 'Optional Debye/Lorentz dispersion and diagonal εr tensor.', fields: [
+        {{ id: 'disp_type', label: 'Dispersion', type: 'select', options: [['constant','Constant (Non-Dispersive)'],['debye','Debye Relaxation'],['lorentz','Lorentz Resonance']], row: 'm4' }},
+        {{ id: 'disp_p1', label: 'eps_inf', row: 'm5' }}, {{ id: 'disp_p2', label: 'delta_eps', row: 'm5' }},
+        {{ id: 'disp_p3', label: 'tau (s) / f0 (GHz)', row: 'm6' }}, {{ id: 'disp_p4', label: 'gamma (GHz, Lorentz)', row: 'm6' }},
+        {{ id: 'aniso_eps', label: 'Anisotropic diag εr (opt: ex,ey,ez)', row: 'm7' }}
       ]}}
     ],
     port: [
@@ -1833,8 +1875,9 @@ function defaultWizardData(kind, editIdx){{
   if(kind === 'transform') return {{ tx: '0.5 * lambda', ty: '0', tz: '0', rx: '0', ry: '0', rz: '0', repeat_count: 1, tag_increment: 10, start_tag: 0 }};
   if(kind === 'reflect') return {{ tag_increment: 10, reflect_x: true, reflect_y: false, reflect_z: false }};
   if(kind === 'load'){{ const ld = hasEdit ? currentProject.loads[editIdx] : null; return ld ? {{ load_type: ld.type, tag: ld.tag, seg_start: ld.seg_start, seg_end: ld.seg_end, r_ohm: ld.r_ohm ?? ld.sigma_s_per_m ?? (ld.z_ohm ? cx(ld.z_ohm).re : 50), l_henry: ld.l_henry ?? (ld.z_ohm ? cx(ld.z_ohm).im : 0), c_farad: ld.c_farad ?? 0 }} : {{ load_type: 'series_rlc', tag: 1, seg_start: 1, seg_end: 1, r_ohm: '50', l_henry: '0', c_farad: '0' }}; }}
-  if(kind === 'sheath'){{ const sh = hasEdit ? currentProject.sheaths[editIdx] : null; return sh ? {{ tag: sh.tag, seg_start: sh.seg_start, seg_end: sh.seg_end, eps_r: sh.eps_r, sigma_s_per_m: sh.sigma_s_per_m, outer_radius_m: sh.outer_radius_m }} : {{ tag: 1, seg_start: 1, seg_end: 21, eps_r: '3.5', sigma_s_per_m: '0', outer_radius_m: '0.003' }}; }}
-  if(kind === 'material'){{ const m = hasEdit ? currentProject.custom_materials[editIdx] : null; return m ? {{ ...m }} : {{ name: 'FR4', eps_r: '4.4', mu_r: '1.0', sigma_s_per_m: '0.001', description: 'PCB substrate' }}; }}
+  if(kind === 'sheath'){{ const sh = hasEdit ? currentProject.sheaths[editIdx] : null; return sh ? {{ tag: sh.tag, seg_start: sh.seg_start, seg_end: sh.seg_end, material_name: sh.material_name || '', eps_r: sh.eps_r, tan_delta: sh.tan_delta ?? 0, sigma_s_per_m: sh.sigma_s_per_m, outer_radius_m: sh.outer_radius_m }} : {{ tag: 1, seg_start: 1, seg_end: 21, material_name: 'PTFE (Teflon)', eps_r: '2.1', tan_delta: '0.0002', sigma_s_per_m: '0', outer_radius_m: '0.003' }}; }}
+  if(kind === 'slab'){{ const sl = hasEdit ? currentProject.dielectric_slabs[editIdx] : null; return sl ? {{ name: sl.name, cx: sl.center[0], cy: sl.center[1], cz: sl.center[2], sx: sl.size[0], sy: sl.size[1], sz: sl.size[2], material_name: sl.material_name || '', eps_r: sl.eps_r, tan_delta: sl.tan_delta ?? 0, mu_r: sl.mu_r ?? 1, mu_r_imag: sl.mu_r_imag ?? 0 }} : {{ name: `Slab ${{(currentProject.dielectric_slabs || []).length + 1}}`, cx: '0', cy: '0', cz: '-0.02', sx: '0.4', sy: '0.4', sz: '0.016', material_name: 'FR4', eps_r: '4.4', tan_delta: '0.02', mu_r: '1', mu_r_imag: '0' }}; }}
+  if(kind === 'material'){{ const m = hasEdit ? currentProject.custom_materials[editIdx] : null; return m ? {{ name: m.name, eps_r: m.eps_r, tan_delta: m.tan_delta ?? 0, sigma_s_per_m: m.sigma_s_per_m ?? 0, mu_r: m.mu_r ?? 1, mu_r_imag: m.mu_r_imag ?? 0, description: m.description || '', disp_type: (m.dispersion && m.dispersion.type) || 'constant', disp_p1: (m.dispersion && m.dispersion.eps_inf) ?? 2.0, disp_p2: (m.dispersion && m.dispersion.delta_eps) ?? 0.0, disp_p3: (m.dispersion && (m.dispersion.tau_s ?? m.dispersion.f0_ghz)) ?? 1e-11, disp_p4: (m.dispersion && m.dispersion.gamma_ghz) ?? 0.5, aniso_eps: m.anisotropy ? m.anisotropy.diag_eps_r.join(',') : '' }} : {{ name: 'CustomSub', eps_r: '4.4', tan_delta: '0.02', sigma_s_per_m: '0', mu_r: '1.0', mu_r_imag: '0', description: 'Custom RF dielectric', disp_type: 'constant', disp_p1: '2.0', disp_p2: '0', disp_p3: '1e-11', disp_p4: '0.5', aniso_eps: '' }}; }}
   if(kind === 'port'){{ const pt = hasEdit ? currentProject.ports[editIdx] : null; if(pt){{ const v = cx(pt.voltage ?? [1,0]); const zl = cx(pt.load_impedance ?? [0,0]); return {{ name: pt.name, port_kind: pt.kind || 'lumped_delta_gap', tag: pt.tag, segment: pt.segment, neg_tag: pt.neg_tag ?? '', neg_segment: pt.neg_segment ?? '', mode: pt.mode || 'driving', z0_ohm: pt.z0_ohm ?? 50, v_re: v.re, v_im: v.im, amplitude: pt.amplitude ?? 1.0, phase_deg: pt.phase_deg ?? 0.0, load_r: zl.re, load_x: zl.im, load_l: pt.load_l_henry ?? 0, load_c: pt.load_c_farad ?? 0 }}; }} return {{ name: `Port ${{(currentProject.ports || []).length + 1}}`, port_kind: 'lumped_delta_gap', tag: 1, segment: 1, neg_tag: '', neg_segment: '', mode: 'driving', z0_ohm: String(prefs.z0 || 50), v_re: '1', v_im: '0', amplitude: '1', phase_deg: '0', load_r: '50', load_x: '0', load_l: '0', load_c: '0' }}; }}
   if(kind === 'monitor'){{ const m = hasEdit ? currentProject.field_monitors[editIdx] : null; if(m){{ return m.type === 'near_field_slice' ? {{ name: m.name, mon_type: m.type, plane: m.plane, offset_m: m.offset_m, span_m: m.span_m, resolution: m.resolution }} : (m.type === 'near_field_point' ? {{ name: m.name, mon_type: m.type, plane: m.position.join(','), offset_m: 0, span_m: 0, resolution: 1 }} : {{ name: m.name, mon_type: m.type, plane: m.cut_plane, offset_m: m.fixed_angle_deg, span_m: m.step_deg, resolution: 72 }}); }} return {{ name: `Monitor ${{(currentProject.field_monitors || []).length + 1}}`, mon_type: 'near_field_slice', plane: 'xz', offset_m: '0', span_m: '2.0', resolution: 21 }}; }}
   return {{}};
@@ -1929,10 +1972,20 @@ function commitPrimitiveWizard(){{
     const ld = data.load_type === 'conductivity' ? {{ type: 'conductivity', tag, seg_start, seg_end, sigma_s_per_m: r }} : (data.load_type === 'fixed_impedance' ? {{ type: 'fixed_impedance', tag, seg_start, seg_end, z_ohm: [r, l] }} : {{ type: data.load_type, tag, seg_start, seg_end, r_ohm: r, l_henry: l, c_farad: c }});
     if(editIdx >= 0) currentProject.loads[editIdx] = ld; else currentProject.loads.push(ld);
   }} else if(kind === 'sheath'){{
-    const sh = {{ tag: Math.max(0, Number(data.tag) || 1), seg_start: Math.max(1, Number(data.seg_start) || 1), seg_end: Math.max(1, Number(data.seg_end) || 1), eps_r: Math.max(1.0, numEval(data.eps_r, 3.5)), sigma_s_per_m: Math.max(0, numEval(data.sigma_s_per_m, 0)), outer_radius_m: Math.max(1e-5, numEval(data.outer_radius_m, 0.003)) }};
+    const mname = String(data.material_name || '').trim() || null;
+    const sh = {{ tag: Math.max(0, Number(data.tag) || 1), seg_start: Math.max(1, Number(data.seg_start) || 1), seg_end: Math.max(1, Number(data.seg_end) || 1), eps_r: Math.max(1.0, numEval(data.eps_r, 3.5)), tan_delta: Math.max(0, numEval(data.tan_delta, 0)), sigma_s_per_m: Math.max(0, numEval(data.sigma_s_per_m, 0)), outer_radius_m: Math.max(1e-5, numEval(data.outer_radius_m, 0.003)), material_name: mname }};
     if(editIdx >= 0) currentProject.sheaths[editIdx] = sh; else currentProject.sheaths.push(sh);
+  }} else if(kind === 'slab'){{
+    const mname = String(data.material_name || '').trim() || null;
+    const sl = {{ name: String(data.name || 'Slab').trim(), material_name: mname, center: [numEval(data.cx,0), numEval(data.cy,0), numEval(data.cz,0)], size: [Math.max(1e-4, numEval(data.sx,0.4)), Math.max(1e-4, numEval(data.sy,0.4)), Math.max(1e-4, numEval(data.sz,0.016))], eps_r: Math.max(1.0, numEval(data.eps_r,4.4)), tan_delta: Math.max(0, numEval(data.tan_delta,0)), mu_r: Math.max(1e-3, numEval(data.mu_r,1)), mu_r_imag: Math.max(0, numEval(data.mu_r_imag,0)) }};
+    if(editIdx >= 0) currentProject.dielectric_slabs[editIdx] = sl; else currentProject.dielectric_slabs.push(sl);
   }} else if(kind === 'material'){{
-    const mat = {{ name: String(data.name || 'Custom').trim(), eps_r: Math.max(1.0, numEval(data.eps_r, 1.0)), mu_r: Math.max(1e-3, numEval(data.mu_r, 1.0)), sigma_s_per_m: Math.max(0, numEval(data.sigma_s_per_m, 0)), description: String(data.description || '').trim() }};
+    const dt = data.disp_type || 'constant';
+    const dispersion = dt === 'debye' ? {{ type: 'debye', eps_inf: numEval(data.disp_p1, 2), delta_eps: numEval(data.disp_p2, 1), tau_s: Math.max(0, numEval(data.disp_p3, 1e-11)) }} : (dt === 'lorentz' ? {{ type: 'lorentz', eps_inf: numEval(data.disp_p1, 2), delta_eps: numEval(data.disp_p2, 1), f0_ghz: Math.max(1e-3, numEval(data.disp_p3, 5)), gamma_ghz: Math.max(1e-3, numEval(data.disp_p4, 0.5)) }} : {{ type: 'constant' }});
+    let anisotropy = null;
+    const aStr = String(data.aniso_eps || '').trim();
+    if(aStr){{ const ps = aStr.split(',').map(s => numEval(s, 1)); if(ps.length === 3) anisotropy = {{ diag_eps_r: ps, diag_mu_r: [1,1,1] }}; }}
+    const mat = {{ name: String(data.name || 'Custom').trim(), eps_r: Math.max(1.0, numEval(data.eps_r, 1.0)), mu_r: Math.max(1e-3, numEval(data.mu_r, 1.0)), mu_r_imag: Math.max(0, numEval(data.mu_r_imag, 0)), tan_delta: Math.max(0, numEval(data.tan_delta, 0)), sigma_s_per_m: Math.max(0, numEval(data.sigma_s_per_m, 0)), dispersion, anisotropy, description: String(data.description || '').trim() }};
     if(editIdx >= 0) currentProject.custom_materials[editIdx] = mat; else currentProject.custom_materials.push(mat);
   }} else if(kind === 'port'){{
     const pk = data.port_kind || 'lumped_delta_gap';
@@ -1988,7 +2041,7 @@ document.addEventListener('keydown', e => {{
   const tag = (document.activeElement && document.activeElement.tagName || '').toLowerCase();
   if(tag === 'input' || tag === 'textarea' || tag === 'select' || e.ctrlKey || e.metaKey || e.altKey) return;
   if(document.querySelector('.modal-backdrop.open')) return;
-  const map = {{ w:'wire', a:'arc', h:'helix', p:'patch', t:'transform', r:'reflect', l:'load', i:'sheath', m:'material', o:'port', e:'excitation', n:'monitor' }};
+  const map = {{ w:'wire', a:'arc', h:'helix', p:'patch', t:'transform', r:'reflect', l:'load', i:'sheath', b:'slab', m:'material', o:'port', e:'excitation', n:'monitor' }};
   const prim = map[e.key.toLowerCase()];
   if(prim){{ e.preventDefault(); openPrimitiveWizard(prim); }}
 }});

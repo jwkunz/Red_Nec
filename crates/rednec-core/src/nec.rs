@@ -482,6 +482,8 @@ pub fn parse_nec(input: &str) -> Result<Project, CoreError> {
                     eps_r: parse_f64(fields[3], line_no, "IS eps_r")?,
                     sigma_s_per_m: parse_f64(fields[4], line_no, "IS sigma")?,
                     outer_radius_m: parse_f64(fields[5], line_no, "IS outer_radius")?,
+                    tan_delta: 0.0,
+                    material_name: None,
                 });
             }
             "SP" => {

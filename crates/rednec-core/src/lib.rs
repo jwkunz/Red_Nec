@@ -6,6 +6,7 @@ pub mod export;
 pub mod expr;
 pub mod geometry;
 pub mod linter;
+pub mod materials;
 pub mod mesh;
 pub mod nec;
 pub mod project;
@@ -22,11 +23,15 @@ pub use geometry::{compile_geometry, ExprVec3, GeometryCommand, SegmentSoA, Vec3
 pub use linter::{
     lint_excitations, lint_ports, lint_project, lint_segments, Diagnostic, LintReport, Severity,
 };
+pub use materials::{
+    resolve_dielectric_material, standard_dielectric_presets, AnisotropyTensor, CustomMaterial,
+    DielectricSlab, DispersionModel,
+};
 pub use mesh::{parse_obj, parse_stl_ascii, SurfacePatch, TriMesh};
 pub use nec::{export_nec, parse_nec};
 pub use project::{
-    CustomMaterial, Excitation, FieldMonitor, FrequencySpec, GroundModel, InsulatedSheath, Load,
-    Port, PortKind, PortMode, Project, TransmissionLine, TwoPortNetwork, SCHEMA_VERSION,
+    Excitation, FieldMonitor, FrequencySpec, GroundModel, InsulatedSheath, Load, Port, PortKind,
+    PortMode, Project, TransmissionLine, TwoPortNetwork, SCHEMA_VERSION,
 };
 pub use templates::{build_template, list_templates, AntennaTemplate, TemplateInfo};
 

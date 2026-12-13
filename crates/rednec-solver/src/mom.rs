@@ -13,7 +13,10 @@ use crate::error::SolverError;
 use crate::ground::{mirror_z, GroundContext};
 use crate::linalg::{DenseMatrix, LuFactorization};
 use crate::loads::{apply_loads_to_matrix, assemble_port_networks, compute_segment_loads};
-use crate::nec4::{apply_stepped_radius_junction_correction, compute_sheath_impedances};
+use crate::nec4::{
+    apply_stepped_radius_junction_correction, compute_sheath_impedances_with_materials,
+    compute_slab_impedances,
+};
 use crate::symmetry::PlanarSymmetry;
 
 /// Vacuum permittivity (F/m).
@@ -730,9 +733,25 @@ pub fn solve_with_options(
 
     let mut z_mat = assemble_matrix(&soa, &bases, freq_mhz, project.extended_kernel, &ground);
     let mut seg_loads = compute_segment_loads(&soa, &project.loads, freq_mhz);
-    let sheath_loads = compute_sheath_impedances(&soa, &project.sheaths, &project.ground, freq_mhz);
-    for (zl, zs) in seg_loads.iter_mut().zip(sheath_loads.iter()) {
-        *zl += *zs;
+    let sheath_loads = compute_sheath_impedances_with_materials(
+        &soa,
+        &project.sheaths,
+        &project.custom_materials,
+        &project.ground,
+        freq_mhz,
+    );
+    let slab_loads = compute_slab_impedances(
+        &soa,
+        &project.dielectric_slabs,
+        &project.custom_materials,
+        freq_mhz,
+    );
+    for ((zl, zs), zsl) in seg_loads
+        .iter_mut()
+        .zip(sheath_loads.iter())
+        .zip(slab_loads.iter())
+    {
+        *zl += *zs + *zsl;
     }
 
     // Apply network port terminations and collect driving port excitations

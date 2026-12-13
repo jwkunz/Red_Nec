@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::CoreError;
 use crate::expr::{EvalContext, Variable};
 use crate::geometry::{compile_geometry, GeometryCommand, SegmentSoA};
+use crate::materials::{CustomMaterial, DielectricSlab};
 use crate::mesh::{SurfacePatch, TriMesh};
 
 /// Current `.rednec.json` schema version.
@@ -186,10 +187,12 @@ pub struct InsulatedSheath {
     pub sigma_s_per_m: f64,
     /// Outer radius of the dielectric sheath in meters (must exceed wire radius).
     pub outer_radius_m: f64,
-}
-
-fn default_mu_r() -> f64 {
-    1.0
+    /// Optional dielectric loss tangent `tan(delta)`.
+    #[serde(default)]
+    pub tan_delta: f64,
+    /// Optional named material from `Project::custom_materials` or built-in presets.
+    #[serde(default)]
+    pub material_name: Option<String>,
 }
 
 fn default_z0_ohm() -> f64 {
@@ -198,19 +201,6 @@ fn default_z0_ohm() -> f64 {
 
 fn default_unit_voltage() -> Complex64 {
     Complex64::new(1.0, 0.0)
-}
-
-/// User-defined custom electromagnetic material.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct CustomMaterial {
-    pub name: String,
-    pub eps_r: f64,
-    #[serde(default = "default_mu_r")]
-    pub mu_r: f64,
-    #[serde(default)]
-    pub sigma_s_per_m: f64,
-    #[serde(default)]
-    pub description: String,
 }
 
 fn default_one_f64() -> f64 {
@@ -361,6 +351,8 @@ pub struct Project {
     #[serde(default)]
     pub sheaths: Vec<InsulatedSheath>,
     #[serde(default)]
+    pub dielectric_slabs: Vec<DielectricSlab>,
+    #[serde(default)]
     pub custom_materials: Vec<CustomMaterial>,
     #[serde(default)]
     pub ports: Vec<Port>,
@@ -391,6 +383,7 @@ impl Default for Project {
             excitations: Vec::new(),
             loads: Vec::new(),
             sheaths: Vec::new(),
+            dielectric_slabs: Vec::new(),
             custom_materials: Vec::new(),
             ports: Vec::new(),
             field_monitors: Vec::new(),

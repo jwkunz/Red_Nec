@@ -10,7 +10,10 @@ use crate::ground::GroundContext;
 use crate::linalg::{DenseMatrix, LuFactorization};
 use crate::loads::{apply_loads_to_matrix, compute_segment_loads};
 use crate::mom::{assemble_matrix, build_rooftop_bases_with_ground, reconstruct_segment_currents};
-use crate::nec4::{apply_stepped_radius_junction_correction, compute_sheath_impedances};
+use crate::nec4::{
+    apply_stepped_radius_junction_correction, compute_sheath_impedances_with_materials,
+    compute_slab_impedances,
+};
 
 /// Single-frequency N-port network parameters (row-major `N x N` matrices).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -108,9 +111,25 @@ pub fn extract_sparameters(project: &Project, freq_mhz: f64) -> Result<SParamPoi
 
     let mut z_mat = assemble_matrix(&soa, &bases, freq_mhz, project.extended_kernel, &ground);
     let mut seg_loads = compute_segment_loads(&soa, &project.loads, freq_mhz);
-    let sheath_loads = compute_sheath_impedances(&soa, &project.sheaths, &project.ground, freq_mhz);
-    for (zl, zs) in seg_loads.iter_mut().zip(sheath_loads.iter()) {
-        *zl += *zs;
+    let sheath_loads = compute_sheath_impedances_with_materials(
+        &soa,
+        &project.sheaths,
+        &project.custom_materials,
+        &project.ground,
+        freq_mhz,
+    );
+    let slab_loads = compute_slab_impedances(
+        &soa,
+        &project.dielectric_slabs,
+        &project.custom_materials,
+        freq_mhz,
+    );
+    for ((zl, zs), zsl) in seg_loads
+        .iter_mut()
+        .zip(sheath_loads.iter())
+        .zip(slab_loads.iter())
+    {
+        *zl += *zs + *zsl;
     }
     apply_loads_to_matrix(&mut z_mat, &bases, &seg_loads);
     apply_stepped_radius_junction_correction(&mut z_mat, &soa, &bases, freq_mhz);

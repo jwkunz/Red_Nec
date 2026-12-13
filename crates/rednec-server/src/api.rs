@@ -10,8 +10,9 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use futures_util::{SinkExt, StreamExt};
 use rednec_core::{
-    build_template, export_nec, lint_project, list_templates, parse_nec, AntennaTemplate,
-    LintReport, Project, TemplateInfo,
+    build_template, export_nec, lint_project, list_templates, parse_nec,
+    standard_dielectric_presets, AntennaTemplate, CustomMaterial, LintReport, Project,
+    TemplateInfo,
 };
 use rednec_opt::{optimize_project, OptimizerConfig};
 use rednec_solver::{
@@ -38,6 +39,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/v1/logo.png", get(serve_logo))
         .route("/api/v1/templates", get(templates_list))
         .route("/api/v1/templates/build", post(templates_build))
+        .route("/api/v1/materials/presets", get(material_presets_handler))
         .route("/api/v1/import/nec", post(import_nec_handler))
         .route("/api/v1/export/nec", post(export_nec_handler))
         .route("/api/v1/projects", get(list_projects).post(create_project))
@@ -109,6 +111,10 @@ async fn serve_logo() -> Response {
 
 async fn templates_list() -> Json<Vec<TemplateInfo>> {
     Json(list_templates())
+}
+
+async fn material_presets_handler() -> Json<Vec<CustomMaterial>> {
+    Json(standard_dielectric_presets())
 }
 
 #[derive(Deserialize)]

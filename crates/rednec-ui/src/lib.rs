@@ -79,6 +79,8 @@ mod tests {
         assert!(html.contains("port-complex_load"));
         assert!(html.contains("/api/v1/jobs/sparams"));
         assert!(html.contains("differential_pair"));
+        assert!(html.contains("dielectric_slabs"));
+        assert!(html.contains("data-prim=\"slab\""));
         assert!(html.contains("modal-element-editor"));
         assert!(html.contains("modal-excitation-editor"));
         assert!(html.contains("openElementEditor"));

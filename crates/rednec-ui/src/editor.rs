@@ -53,7 +53,7 @@ pub enum EditorCommand {
         template: AntennaTemplate,
         freq_mhz: f64,
     },
-    ReplaceProject(Project),
+    ReplaceProject(Box<Project>),
 }
 
 /// Full interactive editor state with undo/redo history and selection.
@@ -116,7 +116,7 @@ impl EditorState {
                 self.selected_tag = None;
             }
             EditorCommand::ReplaceProject(p) => {
-                self.project = p;
+                self.project = *p;
                 self.selected_tag = None;
             }
         }

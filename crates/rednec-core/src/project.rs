@@ -188,6 +188,79 @@ pub struct InsulatedSheath {
     pub outer_radius_m: f64,
 }
 
+fn default_mu_r() -> f64 {
+    1.0
+}
+
+fn default_z0_ohm() -> f64 {
+    50.0
+}
+
+fn default_unit_voltage() -> Complex64 {
+    Complex64::new(1.0, 0.0)
+}
+
+/// User-defined custom electromagnetic material.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CustomMaterial {
+    pub name: String,
+    pub eps_r: f64,
+    #[serde(default = "default_mu_r")]
+    pub mu_r: f64,
+    #[serde(default)]
+    pub sigma_s_per_m: f64,
+    #[serde(default)]
+    pub description: String,
+}
+
+/// Termination / excitation mode of a network port for S-parameter and driven analysis.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PortMode {
+    #[default]
+    Driving,
+    Absorbing,
+    Short,
+    Open,
+}
+
+/// Network port boundary condition attached to a wire element/segment.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Port {
+    pub name: String,
+    pub tag: u32,
+    pub segment: usize,
+    #[serde(default)]
+    pub mode: PortMode,
+    #[serde(default = "default_z0_ohm")]
+    pub z0_ohm: f64,
+    #[serde(default = "default_unit_voltage")]
+    pub voltage: Complex64,
+}
+
+/// Field monitor boundary condition for near-field or far-field observation.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum FieldMonitor {
+    NearFieldSlice {
+        name: String,
+        plane: String,
+        offset_m: f64,
+        span_m: f64,
+        resolution: usize,
+    },
+    NearFieldPoint {
+        name: String,
+        position: [f64; 3],
+    },
+    FarFieldCut {
+        name: String,
+        cut_plane: String,
+        fixed_angle_deg: f64,
+        step_deg: f64,
+    },
+}
+
 /// Top-level versioned `.rednec.json` project document.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Project {
@@ -214,6 +287,12 @@ pub struct Project {
     #[serde(default)]
     pub sheaths: Vec<InsulatedSheath>,
     #[serde(default)]
+    pub custom_materials: Vec<CustomMaterial>,
+    #[serde(default)]
+    pub ports: Vec<Port>,
+    #[serde(default)]
+    pub field_monitors: Vec<FieldMonitor>,
+    #[serde(default)]
     pub transmission_lines: Vec<TransmissionLine>,
     #[serde(default)]
     pub networks: Vec<TwoPortNetwork>,
@@ -238,6 +317,9 @@ impl Default for Project {
             excitations: Vec::new(),
             loads: Vec::new(),
             sheaths: Vec::new(),
+            custom_materials: Vec::new(),
+            ports: Vec::new(),
+            field_monitors: Vec::new(),
             transmission_lines: Vec::new(),
             networks: Vec::new(),
             ground: GroundModel::FreeSpace,

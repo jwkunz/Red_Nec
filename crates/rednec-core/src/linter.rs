@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::CoreError;
 use crate::expr::SPEED_OF_LIGHT;
 use crate::geometry::{SegmentSoA, Vec3};
-use crate::project::{Excitation, GroundModel, Project};
+use crate::project::{Excitation, GroundModel, Port, PortMode, Project};
 
 /// Severity of a geometry validation diagnostic.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -57,7 +57,7 @@ impl LintReport {
     }
 }
 
-/// Compiles and lints a [`Project`] (geometry + excitations) at the highest configured frequency.
+/// Compiles and lints a [`Project`] (geometry + excitations + ports) at the highest configured frequency.
 pub fn lint_project(project: &Project) -> Result<LintReport, CoreError> {
     let freqs = project.frequency.frequencies_mhz();
     let max_freq = freqs
@@ -66,8 +66,69 @@ pub fn lint_project(project: &Project) -> Result<LintReport, CoreError> {
     let freq_mhz = if max_freq > 0.0 { max_freq } else { 146.0 };
     let soa = project.compile_segments(freq_mhz)?;
     let mut report = lint_segments(&soa, freq_mhz, &project.ground, project.extended_kernel);
-    lint_excitations(&soa, &project.excitations, &mut report);
+    let has_driving_port = project.ports.iter().any(|p| p.mode == PortMode::Driving);
+    if !has_driving_port || !project.excitations.is_empty() {
+        lint_excitations(&soa, &project.excitations, &mut report);
+    }
+    lint_ports(&soa, &project.ports, &mut report);
     Ok(report)
+}
+
+/// Validates network [`Port`] definitions against the compiled [`SegmentSoA`].
+pub fn lint_ports(soa: &SegmentSoA, ports: &[Port], report: &mut LintReport) {
+    let mut port_segments = HashSet::new();
+    for (idx, port) in ports.iter().enumerate() {
+        let p_num = idx + 1;
+        if !port.z0_ohm.is_finite() || port.z0_ohm <= 0.0 {
+            report.diagnostics.push(Diagnostic {
+                code: "INVALID_PORT_Z0".to_string(),
+                severity: Severity::Error,
+                message: format!(
+                    "Port #{p_num} ('{}') has invalid reference impedance Z0={}.",
+                    port.name, port.z0_ohm
+                ),
+                segments: Vec::new(),
+            });
+        }
+        if let Some(seg_idx) = soa.resolve_segment_index(port.tag, port.segment) {
+            if !port_segments.insert(seg_idx) {
+                report.diagnostics.push(Diagnostic {
+                    code: "DUPLICATE_PORT".to_string(),
+                    severity: Severity::Warning,
+                    message: format!(
+                        "Port #{p_num} ('{}') shares tag {}, segment {} with another port.",
+                        port.name, port.tag, port.segment
+                    ),
+                    segments: vec![seg_idx],
+                });
+            }
+            if port.mode == PortMode::Driving
+                && (!port.voltage.re.is_finite()
+                    || !port.voltage.im.is_finite()
+                    || port.voltage.norm() <= 0.0)
+            {
+                report.diagnostics.push(Diagnostic {
+                    code: "ZERO_PORT_VOLTAGE".to_string(),
+                    severity: Severity::Warning,
+                    message: format!(
+                        "Driving port #{p_num} ('{}') has zero or non-finite voltage.",
+                        port.name
+                    ),
+                    segments: vec![seg_idx],
+                });
+            }
+        } else {
+            report.diagnostics.push(Diagnostic {
+                code: "INVALID_PORT_SEGMENT".to_string(),
+                severity: Severity::Error,
+                message: format!(
+                    "Port #{p_num} ('{}') references nonexistent element/segment (tag={}, segment={}).",
+                    port.name, port.tag, port.segment
+                ),
+                segments: Vec::new(),
+            });
+        }
+    }
 }
 
 /// Validates excitations against the compiled [`SegmentSoA`] and appends diagnostics to `report`.

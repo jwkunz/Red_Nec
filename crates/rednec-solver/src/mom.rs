@@ -5,7 +5,7 @@ use std::f64::consts::PI;
 
 use num_complex::Complex64;
 use rayon::prelude::*;
-use rednec_core::{Excitation, Project, SegmentSoA, Vec3, SPEED_OF_LIGHT};
+use rednec_core::{Excitation, PortMode, Project, SegmentSoA, Vec3, SPEED_OF_LIGHT};
 use serde::{Deserialize, Serialize};
 
 use crate::compute::{solve_linear_system, PrecisionMode, SolveOptions};
@@ -734,13 +734,37 @@ pub fn solve_with_options(
     for (zl, zs) in seg_loads.iter_mut().zip(sheath_loads.iter()) {
         *zl += *zs;
     }
+
+    // Apply network port terminations and collect driving port excitations
+    let mut effective_excitations = project.excitations.clone();
+    for port in &project.ports {
+        if let Some(idx) = soa.resolve_segment_index(port.tag, port.segment) {
+            match port.mode {
+                PortMode::Driving => {
+                    effective_excitations.push(Excitation::VoltageSource {
+                        tag: port.tag,
+                        segment: port.segment,
+                        voltage: port.voltage,
+                    });
+                }
+                PortMode::Absorbing => {
+                    seg_loads[idx] += Complex64::new(port.z0_ohm.max(0.0), 0.0);
+                }
+                PortMode::Open => {
+                    seg_loads[idx] += Complex64::new(1.0e9, 0.0);
+                }
+                PortMode::Short => {}
+            }
+        }
+    }
+
     apply_loads_to_matrix(&mut z_mat, &bases, &seg_loads);
     apply_stepped_radius_junction_correction(&mut z_mat, &soa, &bases, freq_mhz);
 
     let AssembledRhs {
         rhs,
         voltage_sources,
-    } = assemble_rhs(&soa, &bases, &project.excitations, freq_mhz)?;
+    } = assemble_rhs(&soa, &bases, &effective_excitations, freq_mhz)?;
 
     let port_net = assemble_port_networks(
         &soa,

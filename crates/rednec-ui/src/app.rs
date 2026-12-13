@@ -9,7 +9,7 @@ pub fn render_app_shell_html() -> String {
     let css_vars = theme_css_vars();
     let ver = rednec_core::VERSION;
     format!(
-        r#"<!doctype html>
+        r##"<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8"/>
@@ -19,7 +19,7 @@ pub fn render_app_shell_html() -> String {
 {css_vars}
 * {{ box-sizing: border-box; }}
 html, body {{ margin: 0; padding: 0; height: 100%; background: var(--bg-primary); color: var(--text-primary); font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; overflow: hidden; }}
-.app {{ display: grid; grid-template-rows: 34px 48px 1fr auto 28px; grid-template-columns: 310px 1fr 360px; height: 100vh; }}
+.app {{ display: grid; grid-template-rows: 34px 54px 1fr auto 28px; grid-template-columns: 310px 1fr 360px; height: 100vh; }}
 .menubar {{ grid-column: 1 / -1; background: #100d0d; border-bottom: 1px solid var(--border-umber); display: flex; align-items: center; padding: 0 10px; gap: 4px; user-select: none; position: relative; z-index: 40; }}
 .menu-item {{ position: relative; }}
 .menu-trigger {{ background: transparent; border: 1px solid transparent; color: var(--text-secondary); padding: 4px 10px; border-radius: 4px; font-size: 13px; font-weight: 500; cursor: pointer; }}
@@ -33,11 +33,18 @@ html, body {{ margin: 0; padding: 0; height: 100%; background: var(--bg-primary)
 .menu-sub > .menu-dropdown {{ top: -4px; left: 100%; display: none; }}
 .menu-sub:hover > .menu-dropdown {{ display: block; }}
 .menu-hint {{ color: var(--text-muted); font-size: 11px; margin-left: 16px; }}
-header {{ grid-column: 1 / -1; background: var(--bg-surface); border-bottom: 1px solid var(--border-umber); display: flex; align-items: center; justify-content: space-between; padding: 0 14px; }}
-.brand {{ display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: 0.4px; }}
-.brand img {{ height: 30px; width: auto; border-radius: 4px; border: 1px solid var(--border-bronze); }}
-.badge {{ background: var(--accent-crimson-pressed); color: var(--text-primary); font-size: 11px; padding: 2px 8px; border-radius: 999px; }}
-.toolbar {{ display: flex; gap: 8px; align-items: center; }}
+header {{ grid-column: 1 / -1; background: var(--bg-surface); border-bottom: 1px solid var(--border-umber); display: flex; align-items: center; justify-content: space-between; padding: 0 12px; gap: 10px; overflow-x: auto; }}
+.brand {{ display: flex; align-items: center; gap: 8px; font-weight: 700; letter-spacing: 0.4px; flex-shrink: 0; }}
+.brand img {{ height: 28px; width: auto; border-radius: 4px; border: 1px solid var(--border-bronze); }}
+.badge {{ background: var(--accent-crimson-pressed); color: var(--text-primary); font-size: 11px; padding: 2px 7px; border-radius: 999px; }}
+.draw-ribbon {{ display: flex; align-items: center; gap: 4px; background: var(--bg-primary); border: 1px solid var(--border-umber); border-radius: 7px; padding: 3px 6px; flex-shrink: 0; }}
+.ribbon-group {{ display: flex; align-items: center; gap: 3px; }}
+.ribbon-sep {{ width: 1px; height: 26px; background: var(--border-umber); margin: 0 3px; }}
+.prim-btn {{ display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 44px; height: 38px; padding: 2px 5px; background: var(--bg-elevated); border: 1px solid var(--border-umber); border-radius: 5px; color: var(--text-primary); font-size: 9px; font-weight: 600; position: relative; }}
+.prim-btn svg {{ width: 16px; height: 16px; stroke: var(--text-primary); fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }}
+.prim-btn:hover, .prim-btn.active {{ border-color: var(--accent-crimson-hover); background: #2a1817; }}
+.prim-btn .hk {{ position: absolute; top: 1px; right: 3px; font-size: 8px; color: var(--text-muted); font-family: ui-monospace, SFMono-Regular, monospace; }}
+.toolbar {{ display: flex; gap: 6px; align-items: center; flex-shrink: 0; }}
 button, select, input {{ background: var(--bg-elevated); color: var(--text-primary); border: 1px solid var(--border-bronze); padding: 6px 10px; border-radius: 6px; font-size: 13px; }}
 button {{ cursor: pointer; font-weight: 600; }}
 button:hover {{ border-color: var(--accent-crimson-hover); }}
@@ -69,6 +76,27 @@ main {{ position: relative; background: #0a0909; overflow: hidden; }}
 .wire-item-main {{ flex: 1; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }}
 .wire-item-main:hover {{ color: var(--accent-crimson-hover); }}
 .wire-item-sub {{ display: block; font-size: 10px; color: var(--text-muted); }}
+.tree-node {{ margin-bottom: 3px; }}
+.tree-folder-head {{ display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 6px; background: #1a1312; border: 1px solid var(--border-umber); border-radius: 5px; cursor: pointer; font-size: 12px; font-weight: 600; color: var(--text-primary); user-select: none; }}
+.tree-folder-head:hover {{ border-color: var(--border-bronze); }}
+.tree-folder-sub {{ background: var(--bg-primary); font-weight: 500; font-size: 11px; color: var(--text-secondary); }}
+.tree-children {{ padding-left: 12px; margin-top: 3px; border-left: 1px solid var(--border-umber); margin-left: 6px; }}
+.tree-children.collapsed {{ display: none; }}
+.tree-count {{ font-size: 10px; color: var(--text-muted); font-family: ui-monospace, SFMono-Regular, monospace; }}
+.tree-empty {{ font-size: 11px; color: var(--text-muted); padding: 3px 6px; font-style: italic; }}
+.port-badge {{ font-size: 9px; font-weight: 700; text-transform: uppercase; padding: 1px 4px; border-radius: 3px; margin-right: 4px; }}
+.port-driving {{ background: #991b1b; color: #f2e2c4; }}
+.port-absorbing {{ background: #78350f; color: #f0d0a0; }}
+.port-short {{ background: #1e3a8a; color: #dbeafe; }}
+.port-open {{ background: #3b271e; color: #d8bc90; }}
+.wizard-overlay {{ display: none; position: absolute; top: 12px; right: 12px; width: 320px; max-width: calc(100% - 24px); background: rgba(20, 16, 16, 0.95); border: 1px solid var(--border-bronze); border-radius: 9px; padding: 12px 14px; box-shadow: 0 12px 32px rgba(0,0,0,0.8); z-index: 30; }}
+.wizard-overlay.open {{ display: block; }}
+.wizard-head {{ display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-umber); padding-bottom: 6px; margin-bottom: 8px; }}
+.wizard-title {{ font-size: 13px; font-weight: 700; color: var(--text-primary); }}
+.wizard-step-tag {{ font-size: 10px; color: var(--text-muted); font-family: ui-monospace, SFMono-Regular, monospace; }}
+.wizard-hint {{ font-size: 11px; color: var(--text-secondary); margin-bottom: 8px; }}
+.wizard-body label {{ display: block; font-size: 11px; color: var(--text-secondary); margin: 6px 0 3px; }}
+.wizard-foot {{ display: flex; justify-content: space-between; align-items: center; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border-umber); gap: 6px; }}
 .var-card {{ background: var(--bg-elevated); border: 1px solid var(--border-umber); border-radius: 5px; padding: 6px 8px; margin-bottom: 5px; font-size: 12px; }}
 .var-head {{ display: flex; justify-content: space-between; align-items: center; gap: 4px; }}
 .var-tag {{ font-size: 9px; font-weight: 700; text-transform: uppercase; padding: 1px 5px; border-radius: 3px; letter-spacing: 0.04em; }}
@@ -159,9 +187,7 @@ footer {{ grid-column: 1 / -1; background: var(--bg-surface); border-top: 1px so
         <button class="menu-action" onclick="togglePane('freq')"><span>Project &amp; Frequency</span><span id="chk-pane-freq">&#10003;</span></button>
         <button class="menu-action" onclick="togglePane('overlay')"><span>Overlay Settings</span><span id="chk-pane-overlay">&#10003;</span></button>
         <button class="menu-action" onclick="togglePane('variables')"><span>Variables</span><span id="chk-pane-variables">&#10003;</span></button>
-        <button class="menu-action" onclick="togglePane('draw')"><span>Draw</span><span id="chk-pane-draw">&#10003;</span></button>
         <button class="menu-action" onclick="togglePane('elements')"><span>Element Table</span><span id="chk-pane-elements">&#10003;</span></button>
-        <button class="menu-action" onclick="togglePane('excitations')"><span>Excitations</span><span id="chk-pane-excitations">&#10003;</span></button>
         <div class="menu-sep"></div>
         <button class="menu-action" onclick="togglePane('viewport')"><span>Viewport</span><span id="chk-pane-viewport">&#10003;</span></button>
         <div class="menu-sep"></div>
@@ -192,6 +218,28 @@ footer {{ grid-column: 1 / -1; background: var(--bg-surface); border-top: 1px so
       <span class="badge">v{ver}</span>
       <span id="project-name-badge" style="font-size:12px;color:var(--text-secondary);font-weight:400;">Half-Wave Dipole</span>
     </div>
+    <div class="draw-ribbon" id="draw-toolbar" aria-label="NEC Primitive Draw Toolbar">
+      <div class="ribbon-group">
+        <button class="prim-btn" data-prim="wire" onclick="openPrimitiveWizard('wire')" title="Draw Wire (GW) [W]"><span class="hk">W</span><svg viewBox="0 0 24 24"><line x1="4" y1="20" x2="20" y2="4"/><circle cx="4" cy="20" r="2"/><circle cx="20" cy="4" r="2"/></svg><span>Wire</span></button>
+        <button class="prim-btn" data-prim="arc" onclick="openPrimitiveWizard('arc')" title="Draw Wire Arc (GA) [A]"><span class="hk">A</span><svg viewBox="0 0 24 24"><path d="M4 18 A 10 10 0 0 1 20 18"/><circle cx="4" cy="18" r="1.8"/><circle cx="20" cy="18" r="1.8"/></svg><span>Arc</span></button>
+        <button class="prim-btn" data-prim="helix" onclick="openPrimitiveWizard('helix')" title="Draw Helix (GH) [H]"><span class="hk">H</span><svg viewBox="0 0 24 24"><path d="M6 19 C 18 19, 18 14, 6 14 C 18 14, 18 9, 6 9 C 18 9, 18 4, 6 4"/></svg><span>Helix</span></button>
+        <button class="prim-btn" data-prim="patch" onclick="openPrimitiveWizard('patch')" title="Add Surface Patch (SP) [P]"><span class="hk">P</span><svg viewBox="0 0 24 24"><polygon points="5,16 12,5 19,16"/></svg><span>Patch</span></button>
+        <button class="prim-btn" data-prim="transform" onclick="openPrimitiveWizard('transform')" title="Transform / Array (GM) [T]"><span class="hk">T</span><svg viewBox="0 0 24 24"><rect x="4" y="11" width="7" height="7"/><rect x="13" y="5" width="7" height="7" stroke-dasharray="2 2"/><path d="M9 11 L13 8"/></svg><span>Move</span></button>
+        <button class="prim-btn" data-prim="reflect" onclick="openPrimitiveWizard('reflect')" title="Reflect Symmetry (GX) [R]"><span class="hk">R</span><svg viewBox="0 0 24 24"><line x1="12" y1="3" x2="12" y2="21" stroke-dasharray="2 2"/><polygon points="4,17 9,7 9,17"/><polygon points="20,17 15,7 15,17"/></svg><span>Mirror</span></button>
+        <button class="prim-btn" data-prim="load" onclick="openPrimitiveWizard('load')" title="Add Impedance Load (LD) [L]"><span class="hk">L</span><svg viewBox="0 0 24 24"><polyline points="2,12 6,12 8,7 11,17 14,7 17,17 19,12 22,12"/></svg><span>Load</span></button>
+      </div>
+      <div class="ribbon-sep"></div>
+      <div class="ribbon-group">
+        <button class="prim-btn" data-prim="sheath" onclick="openPrimitiveWizard('sheath')" title="Add Dielectric Sheath (IS) [I]"><span class="hk">I</span><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/></svg><span>Sheath</span></button>
+        <button class="prim-btn" data-prim="material" onclick="openPrimitiveWizard('material')" title="Define Custom Material [M]"><span class="hk">M</span><svg viewBox="0 0 24 24"><polygon points="12,3 21,8 12,13 3,8"/><polyline points="3,13 12,18 21,13"/></svg><span>Matl</span></button>
+      </div>
+      <div class="ribbon-sep"></div>
+      <div class="ribbon-group">
+        <button class="prim-btn" data-prim="port" onclick="openPrimitiveWizard('port')" title="Add Network Port [O]"><span class="hk">O</span><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6" stroke="#ef4444"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/></svg><span>Port</span></button>
+        <button class="prim-btn" data-prim="excitation" onclick="openPrimitiveWizard('excitation')" title="Add Excitation Source (EX) [E]"><span class="hk">E</span><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" stroke="#ef4444"/><path d="M9 12 Q10.5 8 12 12 T15 12"/></svg><span>Source</span></button>
+        <button class="prim-btn" data-prim="monitor" onclick="openPrimitiveWizard('monitor')" title="Add Field Monitor [N]"><span class="hk">N</span><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" stroke-dasharray="3 2"/><circle cx="12" cy="12" r="2.5"/></svg><span>Monitor</span></button>
+      </div>
+    </div>
     <div class="toolbar">
       <button onclick="undoEdit()">Undo</button>
       <button onclick="redoEdit()">Redo</button>
@@ -216,23 +264,28 @@ footer {{ grid-column: 1 / -1; background: var(--bg-surface); border-top: 1px so
       <div class="panel-title"><span>Variables</span><button id="btn-add-variable" onclick="openVariableEditor(null)">+ Var</button></div>
       <div id="param-list"></div>
     </section>
-    <section class="panel-card" id="pane-draw">
-      <div class="panel-title">Draw</div>
-      <div class="row"><input id="w-x1" value="0" placeholder="x1"/><input id="w-y1" value="0" placeholder="y1"/><input id="w-z1" value="-0.25" placeholder="z1"/></div>
-      <div class="row"><input id="w-x2" value="0" placeholder="x2"/><input id="w-y2" value="0" placeholder="y2"/><input id="w-z2" value="0.25" placeholder="z2"/></div>
-      <div class="row"><input id="w-segs" type="number" value="11" title="Segments"/><button onclick="addWire()">+ Wire</button></div>
-    </section>
     <section class="panel-card" id="pane-elements">
-      <div class="panel-title"><span>Element Table</span><span style="font-size:10px;text-transform:none;font-weight:400;">Click to edit</span></div>
-      <div id="wire-list"></div>
-    </section>
-    <section class="panel-card" id="pane-excitations">
-      <div class="panel-title"><span>Excitations</span><button id="btn-add-excitation" onclick="openExcitationEditor(-1)">+ Source</button></div>
-      <div id="excitation-list"></div>
+      <div class="panel-title"><span>Element Table</span><span style="font-size:10px;text-transform:none;font-weight:400;">Tree View</span></div>
+      <div id="element-tree"></div>
     </section>
   </aside>
   <main id="pane-viewport">
     <canvas id="viewport"></canvas>
+    <div class="wizard-overlay" id="primitive-wizard">
+      <div class="wizard-head">
+        <span class="wizard-title" id="wiz-title">Primitive Wizard</span>
+        <span class="wizard-step-tag" id="wiz-step-tag">Step 1 / 1</span>
+      </div>
+      <div class="wizard-hint" id="wiz-hint"></div>
+      <div class="wizard-body" id="wiz-body"></div>
+      <div class="wizard-foot">
+        <button onclick="closePrimitiveWizard()">Cancel</button>
+        <div style="display:flex;gap:6px">
+          <button id="wiz-back-btn" onclick="wizardBack()">Back</button>
+          <button class="primary" id="wiz-next-btn" onclick="wizardNext()">Next</button>
+        </div>
+      </div>
+    </div>
     <div class="hud" id="viewport-hud">Drag: Orbit &middot; Wheel: Zoom &middot; Projection: Orthographic</div>
   </main>
   <aside class="right" id="col-right">
@@ -496,8 +549,10 @@ let inspectPassed = false;
 let editingElementIdx = -1;
 let editingExcitationIdx = -1;
 let editingVariableName = null;
+let activeWizard = null;
+let treeCollapsed = {{}};
 let paneVisibility = {{
-  freq: true, overlay: true, variables: true, draw: true, elements: true, excitations: true,
+  freq: true, overlay: true, variables: true, elements: true,
   viewport: true,
   feedpoint: true, patternAnalysis: true, plots: true, messages: true,
   status: true
@@ -526,6 +581,22 @@ function normalizeProject(p){{
         const v = cx(ex.voltage);
         ex.voltage = [v.re, v.im];
       }}
+    }});
+  }}
+  if(p){{
+    if(!Array.isArray(p.geometry)) p.geometry = [];
+    if(!Array.isArray(p.patches)) p.patches = [];
+    if(!Array.isArray(p.meshes)) p.meshes = [];
+    if(!Array.isArray(p.excitations)) p.excitations = [];
+    if(!Array.isArray(p.loads)) p.loads = [];
+    if(!Array.isArray(p.sheaths)) p.sheaths = [];
+    if(!Array.isArray(p.custom_materials)) p.custom_materials = [];
+    if(!Array.isArray(p.ports)) p.ports = [];
+    if(!Array.isArray(p.field_monitors)) p.field_monitors = [];
+    if(!Array.isArray(p.transmission_lines)) p.transmission_lines = [];
+    if(!Array.isArray(p.networks)) p.networks = [];
+    p.ports.forEach(pt => {{
+      if(pt.voltage && !Array.isArray(pt.voltage)){{ const v = cx(pt.voltage); pt.voltage = [v.re, v.im]; }}
     }});
   }}
   return p;
@@ -673,8 +744,10 @@ let currentProject = {{
     wire_rad: {{ kind: 'equation', expr: 'wire_rad_wl * lambda', units: 'm', description: 'Conductor physical radius' }}
   }},
   geometry: [{{ type: 'wire', tag: 1, segments: 21, start: {{x:0,y:0,z:'-half_len'}}, end: {{x:0,y:0,z:'half_len'}}, radius: 'wire_rad' }}],
-  excitations: [{{ type: 'voltage_source', tag: 1, segment: 11, voltage: [1.0, 0.0] }}],
-  loads: [], sheaths: [], patches: [], meshes: [], transmission_lines: [], networks: [], ground: {{ type: 'free_space' }}, extended_kernel: false
+  excitations: [],
+  ports: [{{ name: 'Port 1', tag: 1, segment: 11, mode: 'driving', z0_ohm: 50.0, voltage: [1.0, 0.0] }}],
+  field_monitors: [],
+  loads: [], sheaths: [], custom_materials: [], patches: [], meshes: [], transmission_lines: [], networks: [], ground: {{ type: 'free_space' }}, extended_kernel: false
 }};
 
 function closeMenus(){{ document.querySelectorAll('.menu-item.open').forEach(el => el.classList.remove('open')); }}
@@ -691,8 +764,7 @@ document.querySelectorAll('.modal-backdrop').forEach(el => el.addEventListener('
 
 const PANE_MAP = [
   ['freq', 'pane-freq'], ['overlay', 'pane-overlay'], ['variables', 'pane-variables'],
-  ['draw', 'pane-draw'], ['elements', 'pane-elements'], ['excitations', 'pane-excitations'],
-  ['viewport', 'pane-viewport'],
+  ['elements', 'pane-elements'], ['viewport', 'pane-viewport'],
   ['feedpoint', 'pane-feedpoint'], ['patternAnalysis', 'pane-pattern-analysis'],
   ['plots', 'pane-plots'], ['messages', 'pane-messages'], ['status', 'pane-status']
 ];
@@ -704,7 +776,7 @@ function applyPaneLayout(){{
     const chk = document.getElementById('chk-pane-' + key);
     if(chk) chk.innerHTML = vis ? '&#10003;' : '';
   }}
-  const leftVis = paneVisibility.freq || paneVisibility.overlay || paneVisibility.variables || paneVisibility.draw || paneVisibility.elements || paneVisibility.excitations;
+  const leftVis = paneVisibility.freq || paneVisibility.overlay || paneVisibility.variables || paneVisibility.elements;
   const midVis = paneVisibility.viewport;
   const rightVis = paneVisibility.feedpoint || paneVisibility.patternAnalysis || paneVisibility.plots || paneVisibility.messages;
   document.getElementById('col-left').classList.toggle('pane-hidden', !leftVis);
@@ -1071,6 +1143,23 @@ function draw(){{
       ctx.fillStyle = '#e01e1e'; ctx.beginPath(); ctx.arc(fp[0], fp[1], 5, 0, Math.PI*2); ctx.fill();
     }}
   }}
+  for(const pt of (currentProject.ports || [])){{ 
+    const tag = Number(pt.tag) || 0, segNum = Number(pt.segment) || 0;
+    const match = tag === 0 ? segs[segNum - 1] : segs.find(s => s.tag === tag && s.segInTag === segNum);
+    if(match){{
+      const fp = project3d(match.c);
+      const col = pt.mode === 'driving' ? '#e01e1e' : (pt.mode === 'absorbing' ? '#d97706' : (pt.mode === 'short' ? '#3b82f6' : '#a8a29e'));
+      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(fp[0], fp[1], 5.5, 0, Math.PI*2); ctx.fill();
+      ctx.strokeStyle = '#f2e2c4'; ctx.lineWidth = 1.2; ctx.stroke();
+    }}
+  }}
+  for(const m of (currentProject.field_monitors || [])){{ 
+    if(m.type === 'near_field_point' && Array.isArray(m.position)){{ 
+      const mp = project3d(m.position);
+      ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.5; ctx.strokeRect(mp[0]-4, mp[1]-4, 8, 8);
+    }}
+  }}
+  drawWizardGhost(env, segs);
 }}
 function drawPolar(){{
   if(!paneVisibility.plots) return;
@@ -1112,14 +1201,182 @@ function renderInspector(){{
   document.getElementById('step-input').value = currentProject.frequency.step_mhz;
   document.getElementById('count-input').value = currentProject.frequency.count;
   renderVariablesPanel();
-  const wl = document.getElementById('wire-list'); wl.innerHTML = '';
-  currentProject.geometry.forEach((g, idx) => {{
-    const div = document.createElement('div'); div.className = 'wire-item';
-    const summary = formatElementSummary(g);
-    div.innerHTML = `<div class="wire-item-main" onclick="openElementEditor(${{idx}})" title="Click to edit element properties"><strong>#${{idx+1}} ${{g.type}}</strong> (tag ${{g.tag ?? '-'}})<span class="wire-item-sub">${{summary}}</span></div><button onclick="openElementEditor(${{idx}})" title="Edit">Edit</button><button onclick="removeGeom(${{idx}})" title="Remove">x</button>`;
-    wl.appendChild(div);
+  renderElementTree();
+}}
+function toggleTreeFolder(id){{
+  treeCollapsed[id] = !treeCollapsed[id];
+  renderElementTree();
+}}
+function makeTreeFolder(id, label, count, isSub, addPrim){{
+  const collapsed = !!treeCollapsed[id];
+  const wrap = document.createElement('div'); wrap.className = 'tree-node';
+  const head = document.createElement('div');
+  head.className = 'tree-folder-head' + (isSub ? ' tree-folder-sub' : '');
+  const arrow = collapsed ? '&#9656;' : '&#9662;';
+  const addBtn = addPrim ? `<button style="padding:1px 5px;font-size:10px" onclick="event.stopPropagation();openPrimitiveWizard('${{addPrim}}')">+</button>` : '';
+  head.innerHTML = `<span>${{arrow}} ${{label}}</span><span style="display:flex;align-items:center;gap:5px"><span class="tree-count">${{count}}</span>${{addBtn}}</span>`;
+  head.onclick = () => toggleTreeFolder(id);
+  const body = document.createElement('div');
+  body.className = 'tree-children' + (collapsed ? ' collapsed' : '');
+  wrap.appendChild(head); wrap.appendChild(body);
+  return {{ wrap, body }};
+}}
+function makeTreeItem(title, sub, onEdit, onRemove, badgeHtml = ''){{
+  const div = document.createElement('div'); div.className = 'wire-item';
+  const main = document.createElement('div'); main.className = 'wire-item-main';
+  main.innerHTML = `${{badgeHtml}}<strong>${{title}}</strong><span class="wire-item-sub">${{sub}}</span>`;
+  if(onEdit) main.onclick = onEdit;
+  div.appendChild(main);
+  if(onEdit){{ const eb = document.createElement('button'); eb.textContent = 'Edit'; eb.style.cssText = 'padding:2px 6px;font-size:10px'; eb.onclick = onEdit; div.appendChild(eb); }}
+  if(onRemove){{ const rb = document.createElement('button'); rb.textContent = 'x'; rb.style.cssText = 'padding:2px 6px;font-size:10px'; rb.onclick = onRemove; div.appendChild(rb); }}
+  return div;
+}}
+function renderElementTree(){{
+  const root = document.getElementById('element-tree'); if(!root) return;
+  root.innerHTML = '';
+  const sheaths = currentProject.sheaths || [];
+  const geom = currentProject.geometry || [];
+  const patches = currentProject.patches || [];
+  const loads = currentProject.loads || [];
+  const tls = currentProject.transmission_lines || [];
+  const customMats = currentProject.custom_materials || [];
+  const ports = currentProject.ports || [];
+  const exs = currentProject.excitations || [];
+  const monitors = currentProject.field_monitors || [];
+
+  const condCount = geom.length + patches.length + loads.length + tls.length;
+  const dielCount = sheaths.length + (currentProject.ground && currentProject.ground.type !== 'free_space' ? 1 : 0);
+  const matTotal = dielCount + condCount + customMats.length;
+  const bcTotal = ports.length + exs.length + monitors.length;
+
+  // 1. Materials
+  const matFolder = makeTreeFolder('materials', 'Materials', matTotal, false, null);
+
+  // 1a. Materials \ Dielectrics
+  const dielFolder = makeTreeFolder('mat_dielectrics', 'Dielectrics', dielCount, true, 'sheath');
+  if(currentProject.ground && currentProject.ground.type !== 'free_space'){{ 
+    const g = currentProject.ground;
+    dielFolder.body.appendChild(makeTreeItem(`Ground (${{g.type}})`, g.eps_r ? `εr=${{g.eps_r}}, σ=${{g.sigma_s_per_m}} S/m` : 'Boundary plane', null, null));
+  }}
+  sheaths.forEach((sh, i) => {{
+    dielFolder.body.appendChild(makeTreeItem(
+      `Sheath #${{i+1}} (Tag ${{sh.tag}})`,
+      `segs ${{sh.seg_start}}..${{sh.seg_end}}, εr=${{sh.eps_r}}, r_out=${{sh.outer_radius_m}}m`,
+      () => openPrimitiveWizard('sheath', i),
+      () => {{ pushUndo(); currentProject.sheaths.splice(i, 1); renderElementTree(); draw(); logMessage('info', `Removed sheath #${{i+1}}`); }}
+    ));
   }});
-  renderExcitations();
+  if(!dielFolder.body.children.length) dielFolder.body.innerHTML = '<div class="tree-empty">Free space (no dielectrics)</div>';
+  matFolder.body.appendChild(dielFolder.wrap);
+
+  // 1b. Materials \ Conductors
+  const condFolder = makeTreeFolder('mat_conductors', 'Conductors', condCount, true, 'wire');
+  geom.forEach((g, idx) => {{
+    condFolder.body.appendChild(makeTreeItem(
+      `#${{idx+1}} ${{g.type}} (tag ${{g.tag ?? '-'}})`,
+      formatElementSummary(g),
+      () => openElementEditor(idx),
+      () => removeGeom(idx)
+    ));
+  }});
+  patches.forEach((p, idx) => {{
+    condFolder.body.appendChild(makeTreeItem(
+      `Patch #${{idx+1}}`,
+      `area=${{p.area_m2}} m² at (${{p.center.x}}, ${{p.center.y}}, ${{p.center.z}})`,
+      () => openPrimitiveWizard('patch', idx),
+      () => {{ pushUndo(); currentProject.patches.splice(idx, 1); renderElementTree(); draw(); logMessage('info', `Removed patch #${{idx+1}}`); }}
+    ));
+  }});
+  loads.forEach((ld, idx) => {{
+    condFolder.body.appendChild(makeTreeItem(
+      `Load #${{idx+1}} (${{ld.type}})`,
+      `tag ${{ld.tag}}, segs ${{ld.seg_start}}..${{ld.seg_end}}`,
+      () => openPrimitiveWizard('load', idx),
+      () => {{ pushUndo(); currentProject.loads.splice(idx, 1); renderElementTree(); draw(); logMessage('info', `Removed load #${{idx+1}}`); }}
+    ));
+  }});
+  tls.forEach((tl, idx) => {{
+    condFolder.body.appendChild(makeTreeItem(
+      `TL #${{idx+1}} (Z0=${{tl.z0_ohm}} Ω)`,
+      `(${{tl.tag1}}:${{tl.seg1}}) ↔ (${{tl.tag2}}:${{tl.seg2}})`,
+      null,
+      () => {{ pushUndo(); currentProject.transmission_lines.splice(idx, 1); renderElementTree(); draw(); }}
+    ));
+  }});
+  if(!condFolder.body.children.length) condFolder.body.innerHTML = '<div class="tree-empty">No conductors</div>';
+  matFolder.body.appendChild(condFolder.wrap);
+
+  // 1c. Materials \ Custom
+  const custFolder = makeTreeFolder('mat_custom', 'Custom', customMats.length, true, 'material');
+  customMats.forEach((m, i) => {{
+    custFolder.body.appendChild(makeTreeItem(
+      m.name,
+      `εr=${{m.eps_r}}, μr=${{m.mu_r}}, σ=${{m.sigma_s_per_m}} S/m`,
+      () => openPrimitiveWizard('material', i),
+      () => {{ pushUndo(); currentProject.custom_materials.splice(i, 1); renderElementTree(); logMessage('info', `Removed material '${{m.name}}'`); }}
+    ));
+  }});
+  if(!custFolder.body.children.length) custFolder.body.innerHTML = '<div class="tree-empty">No custom materials</div>';
+  matFolder.body.appendChild(custFolder.wrap);
+
+  root.appendChild(matFolder.wrap);
+
+  // 2. Boundary Conditions
+  const bcFolder = makeTreeFolder('boundary_conditions', 'Boundary Conditions', bcTotal, false, null);
+
+  // 2a. Boundary Conditions \ Ports
+  const portsFolder = makeTreeFolder('bc_ports', 'Ports', ports.length + exs.length, true, 'port');
+  ports.forEach((pt, i) => {{
+    const mode = pt.mode || 'driving';
+    const v = cx(pt.voltage ?? [1, 0]);
+    const badge = `<span class="port-badge port-${{mode}}">${{mode}}</span>`;
+    const sub = mode === 'driving'
+      ? `Tag ${{pt.tag}}, Seg ${{pt.segment}} · Z0=${{pt.z0_ohm}}Ω · V=${{v.re.toFixed(2)}}${{v.im>=0?'+':'-'}}j${{Math.abs(v.im).toFixed(2)}}V`
+      : `Tag ${{pt.tag}}, Seg ${{pt.segment}} · Z0=${{pt.z0_ohm}}Ω`;
+    portsFolder.body.appendChild(makeTreeItem(
+      pt.name || `Port ${{i+1}}`,
+      sub,
+      () => openPrimitiveWizard('port', i),
+      () => {{ pushUndo(); currentProject.ports.splice(i, 1); renderElementTree(); draw(); logMessage('info', `Removed port '${{pt.name}}'`); }},
+      badge
+    ));
+  }});
+  exs.forEach((ex, idx) => {{
+    let title = ex.type, detail = '';
+    if(ex.type === 'voltage_source' || ex.type === 'current_slope_source'){{
+      const v = cx(ex.voltage ?? [1, 0]);
+      title = ex.type === 'voltage_source' ? `V-Source (Tag ${{ex.tag}}, Seg ${{ex.segment}})` : `I-Slope (Tag ${{ex.tag}}, Seg ${{ex.segment}})`;
+      detail = `V = ${{v.re.toFixed(2)}} ${{v.im >= 0 ? '+' : '-'}} j${{Math.abs(v.im).toFixed(2)}} V`;
+    }} else if(ex.type === 'plane_wave'){{ title = 'Plane Wave'; detail = `θ=${{ex.theta_deg}}° φ=${{ex.phi_deg}}°`; }}
+    else {{ title = 'Elementary Current'; detail = `M=${{ex.moment}} A·m`; }}
+    portsFolder.body.appendChild(makeTreeItem(
+      title,
+      detail,
+      () => openExcitationEditor(idx),
+      () => removeExcitation(idx),
+      '<span class="port-badge port-driving">EX</span>'
+    ));
+  }});
+  if(!portsFolder.body.children.length) portsFolder.body.innerHTML = '<div class="tree-empty">No ports or excitations</div>';
+  bcFolder.body.appendChild(portsFolder.wrap);
+
+  // 2b. Boundary Conditions \ Field Monitors
+  const monFolder = makeTreeFolder('bc_monitors', 'Field Monitors', monitors.length, true, 'monitor');
+  monitors.forEach((m, i) => {{
+    const sub = m.type === 'near_field_slice'
+      ? `${{m.plane.toUpperCase()}} slice @ ${{m.offset_m}}m (span ${{m.span_m}}m, ${{m.resolution}}×${{m.resolution}})`
+      : (m.type === 'near_field_point' ? `Point (${{m.position.join(', ')}})` : `Far-Field ${{m.cut_plane}} @ ${{m.fixed_angle_deg}}°`);
+    monFolder.body.appendChild(makeTreeItem(
+      m.name || `Monitor ${{i+1}}`,
+      sub,
+      () => openPrimitiveWizard('monitor', i),
+      () => {{ pushUndo(); currentProject.field_monitors.splice(i, 1); renderElementTree(); draw(); logMessage('info', `Removed monitor '${{m.name}}'`); }}
+    ));
+  }});
+  if(!monFolder.body.children.length) monFolder.body.innerHTML = '<div class="tree-empty">No field monitors</div>';
+  bcFolder.body.appendChild(monFolder.wrap);
+
+  root.appendChild(bcFolder.wrap);
 }}
 function formatElementSummary(g){{
   if(g.type === 'wire') return `${{g.segments}} segs, r=${{g.radius}}`;
@@ -1328,12 +1585,12 @@ function saveExcitationEditor(){{
     currentProject.excitations[editingExcitationIdx] = ex;
     logMessage('info', `Updated excitation #${{editingExcitationIdx + 1}} (${{type}})`);
   }}
-  closeModals(); renderExcitations(); draw();
+  closeModals(); renderElementTree(); draw();
 }}
 function removeExcitation(idx){{
   pushUndo();
   currentProject.excitations.splice(idx, 1);
-  renderExcitations(); draw();
+  renderElementTree(); draw();
   logMessage('info', `Removed excitation #${{idx + 1}}`);
 }}
 function renderVariablesPanel(){{
@@ -1426,13 +1683,303 @@ function saveVariableEditor(){{
   logMessage('info', `Saved ${{kind}} variable '${{name}}'`);
 }}
 function removeGeom(idx){{ pushUndo(); currentProject.geometry.splice(idx, 1); renderInspector(); draw(); logMessage('info', `Removed element #${{idx + 1}}`); }}
-function addWire(){{
-  pushUndo(); const tag = currentProject.geometry.length + 1;
-  const parseV = s => {{ const n = Number(s); return Number.isFinite(n) ? n : s; }};
-  currentProject.geometry.push({{ type: 'wire', tag, segments: Number(document.getElementById('w-segs').value) || 11, start: {{ x: parseV(document.getElementById('w-x1').value), y: parseV(document.getElementById('w-y1').value), z: parseV(document.getElementById('w-z1').value) }}, end: {{ x: parseV(document.getElementById('w-x2').value), y: parseV(document.getElementById('w-y2').value), z: parseV(document.getElementById('w-z2').value) }}, radius: 0.001 }});
-  renderInspector(); draw();
-  logMessage('info', `Added wire tag ${{tag}}`);
+function nextAvailableTag(){{
+  let maxTag = 0;
+  (currentProject.geometry || []).forEach(g => {{ if(Number(g.tag) > maxTag) maxTag = Number(g.tag); }});
+  return maxTag + 1;
 }}
+function getWizardSteps(kind){{
+  const defs = {{
+    wire: [
+      {{ title: 'Wire (GW) — Endpoints', hint: 'Define start and end coordinates. Variables and JS expressions (e.g. -half_len, 0.25*lambda) are supported.', fields: [
+        {{ id: 'tag', label: 'Element Tag', type: 'number', row: 'meta' }},
+        {{ id: 'x1', label: 'Start X', row: 'p1' }}, {{ id: 'y1', label: 'Start Y', row: 'p1' }}, {{ id: 'z1', label: 'Start Z', row: 'p1' }},
+        {{ id: 'x2', label: 'End X', row: 'p2' }}, {{ id: 'y2', label: 'End Y', row: 'p2' }}, {{ id: 'z2', label: 'End Z', row: 'p2' }}
+      ]}},
+      {{ title: 'Wire (GW) — Segmentation & Radius', hint: 'Choose segment count (odd recommended for center feed) and wire radius.', fields: [
+        {{ id: 'segments', label: 'Segments', type: 'number', row: 's1' }},
+        {{ id: 'radius', label: 'Wire Radius (m or expr)', row: 's1' }}
+      ]}}
+    ],
+    arc: [
+      {{ title: 'Wire Arc (GA) — Geometry', hint: 'Circular arc in the X-Z plane. Expressions allowed.', fields: [
+        {{ id: 'tag', label: 'Element Tag', type: 'number', row: 'a0' }},
+        {{ id: 'arc_radius', label: 'Arc Radius', row: 'a0' }},
+        {{ id: 'start_angle_deg', label: 'Start Angle (deg)', row: 'a1' }},
+        {{ id: 'end_angle_deg', label: 'End Angle (deg)', row: 'a1' }}
+      ]}},
+      {{ title: 'Wire Arc (GA) — Segmentation', hint: 'Set segment count and conductor wire radius.', fields: [
+        {{ id: 'segments', label: 'Segments', type: 'number', row: 'a2' }},
+        {{ id: 'wire_radius', label: 'Wire Radius', row: 'a2' }}
+      ]}}
+    ],
+    helix: [
+      {{ title: 'Helix (GH) — Pitch & Length', hint: 'Helix along the Z axis. Supports variable expressions.', fields: [
+        {{ id: 'tag', label: 'Element Tag', type: 'number', row: 'h0' }},
+        {{ id: 'segments', label: 'Segments', type: 'number', row: 'h0' }},
+        {{ id: 'spacing', label: 'Turn Spacing', row: 'h1' }},
+        {{ id: 'total_length', label: 'Total Length', row: 'h1' }}
+      ]}},
+      {{ title: 'Helix (GH) — Radii', hint: 'Set start/end helix radii and conductor radius.', fields: [
+        {{ id: 'radius_x_start', label: 'Rx Start', row: 'h2' }}, {{ id: 'radius_y_start', label: 'Ry Start', row: 'h2' }},
+        {{ id: 'radius_x_end', label: 'Rx End', row: 'h3' }}, {{ id: 'radius_y_end', label: 'Ry End', row: 'h3' }},
+        {{ id: 'wire_radius', label: 'Wire Radius', row: 'h4' }}
+      ]}}
+    ],
+    patch: [
+      {{ title: 'Surface Patch (SP) — Center & Area', hint: 'Define conducting patch center coordinates and area (m²).', fields: [
+        {{ id: 'cx', label: 'Center X', row: 'pc' }}, {{ id: 'cy', label: 'Center Y', row: 'pc' }}, {{ id: 'cz', label: 'Center Z', row: 'pc' }},
+        {{ id: 'area_m2', label: 'Area (m²)', row: 'pa' }}
+      ]}},
+      {{ title: 'Surface Patch (SP) — Normal Vector', hint: 'Outward unit normal vector (nx, ny, nz).', fields: [
+        {{ id: 'nx', label: 'Normal X', row: 'pn' }}, {{ id: 'ny', label: 'Normal Y', row: 'pn' }}, {{ id: 'nz', label: 'Normal Z', row: 'pn' }}
+      ]}}
+    ],
+    transform: [
+      {{ title: 'Transform / Array (GM) — Translation & Rotation', hint: 'Move existing geometry or generate array copies.', fields: [
+        {{ id: 'tx', label: 'Translate X', row: 'tr1' }}, {{ id: 'ty', label: 'Translate Y', row: 'tr1' }}, {{ id: 'tz', label: 'Translate Z', row: 'tr1' }},
+        {{ id: 'rx', label: 'Rotate X (deg)', row: 'tr2' }}, {{ id: 'ry', label: 'Rotate Y (deg)', row: 'tr2' }}, {{ id: 'rz', label: 'Rotate Z (deg)', row: 'tr2' }}
+      ]}},
+      {{ title: 'Transform / Array (GM) — Copies', hint: 'repeat=0 moves in place; repeat>0 creates array copies.', fields: [
+        {{ id: 'repeat_count', label: 'Repeat Count', type: 'number', row: 'tr3' }},
+        {{ id: 'tag_increment', label: 'Tag Increment', type: 'number', row: 'tr3' }},
+        {{ id: 'start_tag', label: 'Start Tag (0=all)', type: 'number', row: 'tr3' }}
+      ]}}
+    ],
+    reflect: [
+      {{ title: 'Reflect Symmetry (GX)', hint: 'Mirror existing geometry across coordinate planes.', fields: [
+        {{ id: 'tag_increment', label: 'Tag Increment', type: 'number', row: 'rf0' }},
+        {{ id: 'reflect_x', label: 'Reflect X (Y-Z plane)', type: 'checkbox', row: 'rf1' }},
+        {{ id: 'reflect_y', label: 'Reflect Y (X-Z plane)', type: 'checkbox', row: 'rf1' }},
+        {{ id: 'reflect_z', label: 'Reflect Z (X-Y plane)', type: 'checkbox', row: 'rf1' }}
+      ]}}
+    ],
+    load: [
+      {{ title: 'Impedance Load (LD) — Placement', hint: 'Select target tag and 1-based segment range.', fields: [
+        {{ id: 'load_type', label: 'Load Type', type: 'select', options: [['series_rlc','Series RLC (LD 0)'],['parallel_rlc','Parallel RLC (LD 1)'],['fixed_impedance','Fixed Z (LD 4)'],['conductivity','Conductivity (LD 5)']], row: 'ld0' }},
+        {{ id: 'tag', label: 'Tag (0=all)', type: 'number', row: 'ld1' }},
+        {{ id: 'seg_start', label: 'Seg Start', type: 'number', row: 'ld1' }},
+        {{ id: 'seg_end', label: 'Seg End', type: 'number', row: 'ld1' }}
+      ]}},
+      {{ title: 'Impedance Load (LD) — Values', hint: 'Enter R/L/C, fixed R+jX, or conductivity σ (S/m).', fields: [
+        {{ id: 'r_ohm', label: 'R (Ω) / σ (S/m)', row: 'ld2' }},
+        {{ id: 'l_henry', label: 'L (H) / X (Ω)', row: 'ld2' }},
+        {{ id: 'c_farad', label: 'C (F)', row: 'ld2' }}
+      ]}}
+    ],
+    sheath: [
+      {{ title: 'Dielectric Sheath (IS) — Target', hint: 'Attach a NEC-4 dielectric jacket to wire segments.', fields: [
+        {{ id: 'tag', label: 'Tag', type: 'number', row: 'sh0' }},
+        {{ id: 'seg_start', label: 'Seg Start', type: 'number', row: 'sh0' }},
+        {{ id: 'seg_end', label: 'Seg End', type: 'number', row: 'sh0' }}
+      ]}},
+      {{ title: 'Dielectric Sheath (IS) — Properties', hint: 'Relative permittivity εr, conductivity σ, and outer radius.', fields: [
+        {{ id: 'eps_r', label: 'Rel. Permittivity εr', row: 'sh1' }},
+        {{ id: 'sigma_s_per_m', label: 'Conductivity σ (S/m)', row: 'sh1' }},
+        {{ id: 'outer_radius_m', label: 'Outer Radius (m)', row: 'sh2' }}
+      ]}}
+    ],
+    material: [
+      {{ title: 'Custom Material', hint: 'Define a named electromagnetic material under Materials \\ Custom.', fields: [
+        {{ id: 'name', label: 'Material Name', row: 'm0' }},
+        {{ id: 'eps_r', label: 'εr', row: 'm1' }}, {{ id: 'mu_r', label: 'μr', row: 'm1' }}, {{ id: 'sigma_s_per_m', label: 'σ (S/m)', row: 'm1' }},
+        {{ id: 'description', label: 'Description', row: 'm2' }}
+      ]}}
+    ],
+    port: [
+      {{ title: 'Network Port — Attachment', hint: 'Attach an S-parameter / driven port to a wire element and segment.', fields: [
+        {{ id: 'name', label: 'Port Name', row: 'pt0' }},
+        {{ id: 'tag', label: 'Element Tag', type: 'number', row: 'pt1' }},
+        {{ id: 'segment', label: 'Segment (1-based)', type: 'number', row: 'pt1' }}
+      ]}},
+      {{ title: 'Network Port — Mode & Impedance', hint: 'Configure port termination (Driving, Absorbing, Short, Open) and Z0.', fields: [
+        {{ id: 'mode', label: 'Port Mode', type: 'select', options: [['driving','Driving (Voltage Source)'],['absorbing','Absorbing (Matched Z0)'],['short','Short Circuit (0 Ω)'],['open','Open Circuit (∞ Ω)']], row: 'pt2' }},
+        {{ id: 'z0_ohm', label: 'Source Impedance Z0 (Ω)', row: 'pt3' }},
+        {{ id: 'v_re', label: 'V Real (V)', row: 'pt4' }}, {{ id: 'v_im', label: 'V Imag (V)', row: 'pt4' }}
+      ]}}
+    ],
+    monitor: [
+      {{ title: 'Field Monitor — Type', hint: 'Create a Near-Field Slice, Near-Field Point, or Far-Field Cut monitor.', fields: [
+        {{ id: 'name', label: 'Monitor Name', row: 'mn0' }},
+        {{ id: 'mon_type', label: 'Monitor Type', type: 'select', options: [['near_field_slice','Near-Field Planar Slice'],['near_field_point','Near-Field Point Probe'],['far_field_cut','Far-Field Polar Cut']], row: 'mn1' }}
+      ]}},
+      {{ title: 'Field Monitor — Geometry', hint: 'Specify plane/offset/span or 3D point coordinates.', fields: [
+        {{ id: 'plane', label: 'Plane (xy/xz/yz) or Cut (az/el)', row: 'mn2' }},
+        {{ id: 'offset_m', label: 'Offset (m) / Fixed Angle (deg)', row: 'mn2' }},
+        {{ id: 'span_m', label: 'Span (m) / Step (deg)', row: 'mn3' }},
+        {{ id: 'resolution', label: 'Grid Resolution', type: 'number', row: 'mn3' }}
+      ]}}
+    ]
+  }};
+  return defs[kind] || [];
+}}
+function defaultWizardData(kind, editIdx){{
+  const hasEdit = typeof editIdx === 'number' && editIdx >= 0;
+  if(kind === 'wire') return {{ tag: nextAvailableTag(), x1: '0', y1: '0', z1: '-0.25 * lambda', x2: '0', y2: '0', z2: '0.25 * lambda', segments: 11, radius: '0.001 * lambda' }};
+  if(kind === 'arc') return {{ tag: nextAvailableTag(), arc_radius: '0.25 * lambda', start_angle_deg: '0', end_angle_deg: '180', segments: 12, wire_radius: '0.001 * lambda' }};
+  if(kind === 'helix') return {{ tag: nextAvailableTag(), segments: 32, spacing: '0.24 * lambda', total_length: '0.96 * lambda', radius_x_start: '0.16 * lambda', radius_y_start: '0.16 * lambda', radius_x_end: '0.16 * lambda', radius_y_end: '0.16 * lambda', wire_radius: '0.002 * lambda' }};
+  if(kind === 'patch'){{ const p = hasEdit ? currentProject.patches[editIdx] : null; return p ? {{ cx: p.center.x, cy: p.center.y, cz: p.center.z, area_m2: p.area_m2, nx: p.normal.x, ny: p.normal.y, nz: p.normal.z }} : {{ cx: '0', cy: '0', cz: '0', area_m2: '0.02', nx: '0', ny: '0', nz: '1' }}; }}
+  if(kind === 'transform') return {{ tx: '0.5 * lambda', ty: '0', tz: '0', rx: '0', ry: '0', rz: '0', repeat_count: 1, tag_increment: 10, start_tag: 0 }};
+  if(kind === 'reflect') return {{ tag_increment: 10, reflect_x: true, reflect_y: false, reflect_z: false }};
+  if(kind === 'load'){{ const ld = hasEdit ? currentProject.loads[editIdx] : null; return ld ? {{ load_type: ld.type, tag: ld.tag, seg_start: ld.seg_start, seg_end: ld.seg_end, r_ohm: ld.r_ohm ?? ld.sigma_s_per_m ?? (ld.z_ohm ? cx(ld.z_ohm).re : 50), l_henry: ld.l_henry ?? (ld.z_ohm ? cx(ld.z_ohm).im : 0), c_farad: ld.c_farad ?? 0 }} : {{ load_type: 'series_rlc', tag: 1, seg_start: 1, seg_end: 1, r_ohm: '50', l_henry: '0', c_farad: '0' }}; }}
+  if(kind === 'sheath'){{ const sh = hasEdit ? currentProject.sheaths[editIdx] : null; return sh ? {{ tag: sh.tag, seg_start: sh.seg_start, seg_end: sh.seg_end, eps_r: sh.eps_r, sigma_s_per_m: sh.sigma_s_per_m, outer_radius_m: sh.outer_radius_m }} : {{ tag: 1, seg_start: 1, seg_end: 21, eps_r: '3.5', sigma_s_per_m: '0', outer_radius_m: '0.003' }}; }}
+  if(kind === 'material'){{ const m = hasEdit ? currentProject.custom_materials[editIdx] : null; return m ? {{ ...m }} : {{ name: 'FR4', eps_r: '4.4', mu_r: '1.0', sigma_s_per_m: '0.001', description: 'PCB substrate' }}; }}
+  if(kind === 'port'){{ const pt = hasEdit ? currentProject.ports[editIdx] : null; if(pt){{ const v = cx(pt.voltage ?? [1,0]); return {{ name: pt.name, tag: pt.tag, segment: pt.segment, mode: pt.mode || 'driving', z0_ohm: pt.z0_ohm ?? 50, v_re: v.re, v_im: v.im }}; }} return {{ name: `Port ${{(currentProject.ports || []).length + 1}}`, tag: 1, segment: 1, mode: 'driving', z0_ohm: String(prefs.z0 || 50), v_re: '1', v_im: '0' }}; }}
+  if(kind === 'monitor'){{ const m = hasEdit ? currentProject.field_monitors[editIdx] : null; if(m){{ return m.type === 'near_field_slice' ? {{ name: m.name, mon_type: m.type, plane: m.plane, offset_m: m.offset_m, span_m: m.span_m, resolution: m.resolution }} : (m.type === 'near_field_point' ? {{ name: m.name, mon_type: m.type, plane: m.position.join(','), offset_m: 0, span_m: 0, resolution: 1 }} : {{ name: m.name, mon_type: m.type, plane: m.cut_plane, offset_m: m.fixed_angle_deg, span_m: m.step_deg, resolution: 72 }}); }} return {{ name: `Monitor ${{(currentProject.field_monitors || []).length + 1}}`, mon_type: 'near_field_slice', plane: 'xz', offset_m: '0', span_m: '2.0', resolution: 21 }}; }}
+  return {{}};
+}}
+function openPrimitiveWizard(kind, editIdx = -1){{
+  if(kind === 'excitation'){{ openExcitationEditor(editIdx); return; }}
+  const steps = getWizardSteps(kind);
+  if(!steps.length) return;
+  activeWizard = {{ kind, editIdx, step: 0, steps, data: defaultWizardData(kind, editIdx) }};
+  document.querySelectorAll('.prim-btn').forEach(b => b.classList.toggle('active', b.dataset.prim === kind));
+  renderWizardStep();
+  document.getElementById('primitive-wizard').classList.add('open');
+  draw();
+}}
+function closePrimitiveWizard(){{
+  activeWizard = null;
+  document.querySelectorAll('.prim-btn.active').forEach(b => b.classList.remove('active'));
+  const el = document.getElementById('primitive-wizard');
+  if(el) el.classList.remove('open');
+  draw();
+}}
+function captureWizardStep(){{
+  if(!activeWizard) return;
+  const stepDef = activeWizard.steps[activeWizard.step];
+  stepDef.fields.forEach(f => {{
+    const el = document.getElementById('wiz-f-' + f.id);
+    if(!el) return;
+    activeWizard.data[f.id] = f.type === 'checkbox' ? el.checked : el.value;
+  }});
+}}
+function renderWizardStep(){{
+  if(!activeWizard) return;
+  const {{ step, steps, data }} = activeWizard;
+  const def = steps[step];
+  document.getElementById('wiz-title').textContent = def.title;
+  document.getElementById('wiz-step-tag').textContent = `Step ${{step + 1}} / ${{steps.length}}`;
+  document.getElementById('wiz-hint').textContent = def.hint;
+  const rows = new Map();
+  def.fields.forEach(f => {{
+    const r = f.row || f.id;
+    if(!rows.has(r)) rows.set(r, []);
+    rows.get(r).push(f);
+  }});
+  let html = '';
+  for(const fields of rows.values()){{
+    html += '<div class="row">';
+    fields.forEach(f => {{
+      const val = data[f.id] ?? '';
+      if(f.type === 'checkbox'){{ html += `<label style="display:flex;align-items:center;gap:5px;flex:1"><input id="wiz-f-${{f.id}}" type="checkbox" ${{val ? 'checked' : ''}} onchange="onWizardInput()"/> ${{f.label}}</label>`; }}
+      else if(f.type === 'select'){{ const opts = f.options.map(([ov, ol]) => `<option value="${{ov}}" ${{String(val) === ov ? 'selected' : ''}}>${{ol}}</option>`).join(''); html += `<div style="flex:1"><label>${{f.label}}</label><select id="wiz-f-${{f.id}}" onchange="onWizardInput()">${{opts}}</select></div>`; }}
+      else {{ html += `<div style="flex:1"><label>${{f.label}}</label><input id="wiz-f-${{f.id}}" type="${{f.type || 'text'}}" value="${{String(val).replace(/"/g,'&quot;')}}" oninput="onWizardInput()"/></div>`; }}
+    }});
+    html += '</div>';
+  }}
+  document.getElementById('wiz-body').innerHTML = html;
+  document.getElementById('wiz-back-btn').style.display = step > 0 ? '' : 'none';
+  document.getElementById('wiz-next-btn').textContent = step === steps.length - 1 ? 'Finish' : 'Next';
+}}
+function onWizardInput(){{ captureWizardStep(); draw(); }}
+function wizardBack(){{ if(!activeWizard || activeWizard.step === 0) return; captureWizardStep(); activeWizard.step--; renderWizardStep(); draw(); }}
+function wizardNext(){{
+  if(!activeWizard) return;
+  captureWizardStep();
+  if(activeWizard.step < activeWizard.steps.length - 1){{
+    activeWizard.step++; renderWizardStep(); draw();
+  }} else {{
+    commitPrimitiveWizard();
+  }}
+}}
+function commitPrimitiveWizard(){{
+  if(!activeWizard) return;
+  const {{ kind, editIdx, data }} = activeWizard;
+  const env = evaluateVariablesLocal();
+  const numEval = (v, fb = 0) => evalExprLocal(parseExprOrNum(v), env, fb);
+  pushUndo();
+  if(kind === 'wire'){{
+    currentProject.geometry.push({{ type: 'wire', tag: Math.max(1, Number(data.tag) || nextAvailableTag()), segments: Math.max(1, Number(data.segments) || 11), start: {{ x: parseExprOrNum(data.x1), y: parseExprOrNum(data.y1), z: parseExprOrNum(data.z1) }}, end: {{ x: parseExprOrNum(data.x2), y: parseExprOrNum(data.y2), z: parseExprOrNum(data.z2) }}, radius: parseExprOrNum(data.radius), length_ratio: null, radius_ratio: null }});
+  }} else if(kind === 'arc'){{
+    currentProject.geometry.push({{ type: 'arc', tag: Math.max(1, Number(data.tag) || nextAvailableTag()), segments: Math.max(1, Number(data.segments) || 12), arc_radius: parseExprOrNum(data.arc_radius), start_angle_deg: parseExprOrNum(data.start_angle_deg), end_angle_deg: parseExprOrNum(data.end_angle_deg), wire_radius: parseExprOrNum(data.wire_radius) }});
+  }} else if(kind === 'helix'){{
+    currentProject.geometry.push({{ type: 'helix', tag: Math.max(1, Number(data.tag) || nextAvailableTag()), segments: Math.max(4, Number(data.segments) || 32), spacing: parseExprOrNum(data.spacing), total_length: parseExprOrNum(data.total_length), radius_x_start: parseExprOrNum(data.radius_x_start), radius_y_start: parseExprOrNum(data.radius_y_start), radius_x_end: parseExprOrNum(data.radius_x_end), radius_y_end: parseExprOrNum(data.radius_y_end), wire_radius: parseExprOrNum(data.wire_radius) }});
+  }} else if(kind === 'patch'){{
+    const p = {{ center: {{ x: numEval(data.cx, 0), y: numEval(data.cy, 0), z: numEval(data.cz, 0) }}, normal: {{ x: numEval(data.nx, 0), y: numEval(data.ny, 0), z: numEval(data.nz, 1) }}, area_m2: Math.max(1e-6, numEval(data.area_m2, 0.01)) }};
+    if(editIdx >= 0) currentProject.patches[editIdx] = p; else currentProject.patches.push(p);
+  }} else if(kind === 'transform'){{
+    currentProject.geometry.push({{ type: 'transform', tag_increment: Math.max(0, Number(data.tag_increment) || 0), repeat_count: Math.max(0, Number(data.repeat_count) || 0), rotate_deg: {{ x: parseExprOrNum(data.rx), y: parseExprOrNum(data.ry), z: parseExprOrNum(data.rz) }}, translate: {{ x: parseExprOrNum(data.tx), y: parseExprOrNum(data.ty), z: parseExprOrNum(data.tz) }}, start_tag: Math.max(0, Number(data.start_tag) || 0) }});
+  }} else if(kind === 'reflect'){{
+    currentProject.geometry.push({{ type: 'reflect', tag_increment: Math.max(0, Number(data.tag_increment) || 0), reflect_x: !!data.reflect_x, reflect_y: !!data.reflect_y, reflect_z: !!data.reflect_z }});
+  }} else if(kind === 'load'){{
+    const tag = Math.max(0, Number(data.tag) || 0), seg_start = Math.max(0, Number(data.seg_start) || 0), seg_end = Math.max(0, Number(data.seg_end) || 0);
+    const r = numEval(data.r_ohm, 50), l = numEval(data.l_henry, 0), c = numEval(data.c_farad, 0);
+    const ld = data.load_type === 'conductivity' ? {{ type: 'conductivity', tag, seg_start, seg_end, sigma_s_per_m: r }} : (data.load_type === 'fixed_impedance' ? {{ type: 'fixed_impedance', tag, seg_start, seg_end, z_ohm: [r, l] }} : {{ type: data.load_type, tag, seg_start, seg_end, r_ohm: r, l_henry: l, c_farad: c }});
+    if(editIdx >= 0) currentProject.loads[editIdx] = ld; else currentProject.loads.push(ld);
+  }} else if(kind === 'sheath'){{
+    const sh = {{ tag: Math.max(0, Number(data.tag) || 1), seg_start: Math.max(1, Number(data.seg_start) || 1), seg_end: Math.max(1, Number(data.seg_end) || 1), eps_r: Math.max(1.0, numEval(data.eps_r, 3.5)), sigma_s_per_m: Math.max(0, numEval(data.sigma_s_per_m, 0)), outer_radius_m: Math.max(1e-5, numEval(data.outer_radius_m, 0.003)) }};
+    if(editIdx >= 0) currentProject.sheaths[editIdx] = sh; else currentProject.sheaths.push(sh);
+  }} else if(kind === 'material'){{
+    const mat = {{ name: String(data.name || 'Custom').trim(), eps_r: Math.max(1.0, numEval(data.eps_r, 1.0)), mu_r: Math.max(1e-3, numEval(data.mu_r, 1.0)), sigma_s_per_m: Math.max(0, numEval(data.sigma_s_per_m, 0)), description: String(data.description || '').trim() }};
+    if(editIdx >= 0) currentProject.custom_materials[editIdx] = mat; else currentProject.custom_materials.push(mat);
+  }} else if(kind === 'port'){{
+    const pt = {{ name: String(data.name || 'Port').trim(), tag: Math.max(0, Number(data.tag) || 1), segment: Math.max(1, Number(data.segment) || 1), mode: data.mode || 'driving', z0_ohm: Math.max(0.1, numEval(data.z0_ohm, 50)), voltage: [numEval(data.v_re, 1), numEval(data.v_im, 0)] }};
+    if(editIdx >= 0) currentProject.ports[editIdx] = pt; else currentProject.ports.push(pt);
+  }} else if(kind === 'monitor'){{
+    const name = String(data.name || 'Monitor').trim();
+    let mon;
+    if(data.mon_type === 'near_field_point'){{ const parts = String(data.plane || '0,0,0').split(',').map(s => numEval(s, 0)); mon = {{ type: 'near_field_point', name, position: [parts[0]||0, parts[1]||0, parts[2]||0] }}; }}
+    else if(data.mon_type === 'far_field_cut'){{ mon = {{ type: 'far_field_cut', name, cut_plane: String(data.plane || 'el').trim(), fixed_angle_deg: numEval(data.offset_m, 0), step_deg: Math.max(1, numEval(data.span_m, 5)) }}; }}
+    else {{ mon = {{ type: 'near_field_slice', name, plane: ['xy','xz','yz'].includes(String(data.plane).toLowerCase()) ? String(data.plane).toLowerCase() : 'xz', offset_m: numEval(data.offset_m, 0), span_m: Math.max(0.1, numEval(data.span_m, 2.0)), resolution: Math.max(4, Number(data.resolution) || 21) }}; }}
+    if(editIdx >= 0) currentProject.field_monitors[editIdx] = mon; else currentProject.field_monitors.push(mon);
+  }}
+  const msgKind = kind;
+  closePrimitiveWizard();
+  renderInspector(); draw();
+  logMessage('ok', `${{editIdx >= 0 ? 'Updated' : 'Added'}} ${{msgKind}}`);
+}}
+function drawWizardGhost(env, segs){{
+  if(!activeWizard) return;
+  const {{ kind, data }} = activeWizard;
+  const ev = (v, fb = 0) => evalExprLocal(parseExprOrNum(v), env, fb);
+  ctx.save(); ctx.setLineDash([6, 4]);
+  if(kind === 'wire'){{
+    const a = [ev(data.x1,0), ev(data.y1,0), ev(data.z1,0)], b = [ev(data.x2,0), ev(data.y2,0), ev(data.z2,0)];
+    line3d(a, b, 'rgba(56,189,248,0.9)', 2.5);
+    [a, b].forEach(p => {{ const sp = project3d(p); ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(sp[0], sp[1], 4, 0, Math.PI*2); ctx.fill(); }});
+  }} else if(kind === 'arc'){{
+    const n = Math.max(4, Math.min(64, Number(data.segments) || 12)), ra = ev(data.arc_radius, 0.25);
+    const a1 = ev(data.start_angle_deg, 0)*Math.PI/180, a2 = ev(data.end_angle_deg, 180)*Math.PI/180;
+    for(let k=0;k<n;k++){{ const t1 = a1+(a2-a1)*k/n, t2 = a1+(a2-a1)*(k+1)/n; line3d([ra*Math.cos(t1),0,ra*Math.sin(t1)], [ra*Math.cos(t2),0,ra*Math.sin(t2)], 'rgba(56,189,248,0.9)', 2.2); }}
+  }} else if(kind === 'helix'){{
+    const n = Math.max(8, Math.min(96, Number(data.segments) || 32)), sp = ev(data.spacing, 0.1) || 0.1, hl = ev(data.total_length, 0.2);
+    const rx1 = ev(data.radius_x_start, 0.1), ry1 = ev(data.radius_y_start, 0.1), rx2 = ev(data.radius_x_end, rx1), ry2 = ev(data.radius_y_end, ry1);
+    const angT = 2*Math.PI*(hl/sp);
+    const pt = f => [(rx1+(rx2-rx1)*f)*Math.cos(angT*f), (ry1+(ry2-ry1)*f)*Math.sin(angT*f), hl*f];
+    for(let k=0;k<n;k++) line3d(pt(k/n), pt((k+1)/n), 'rgba(56,189,248,0.9)', 2.0);
+  }} else if(kind === 'patch'){{
+    const c = [ev(data.cx,0), ev(data.cy,0), ev(data.cz,0)], s = Math.sqrt(Math.max(1e-4, ev(data.area_m2, 0.02))) * 0.5;
+    line3d([c[0]-s,c[1]-s,c[2]], [c[0]+s,c[1]-s,c[2]], 'rgba(56,189,248,0.9)', 2);
+    line3d([c[0]+s,c[1]-s,c[2]], [c[0]+s,c[1]+s,c[2]], 'rgba(56,189,248,0.9)', 2);
+    line3d([c[0]+s,c[1]+s,c[2]], [c[0]-s,c[1]+s,c[2]], 'rgba(56,189,248,0.9)', 2);
+    line3d([c[0]-s,c[1]+s,c[2]], [c[0]-s,c[1]-s,c[2]], 'rgba(56,189,248,0.9)', 2);
+  }} else if(kind === 'port'){{
+    const tag = Number(data.tag) || 0, segNum = Number(data.segment) || 0;
+    const match = tag === 0 ? segs[segNum - 1] : segs.find(s => s.tag === tag && s.segInTag === segNum);
+    if(match){{ const fp = project3d(match.c); ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(fp[0], fp[1], 8, 0, Math.PI*2); ctx.stroke(); }}
+  }}
+  ctx.restore();
+}}
+document.addEventListener('keydown', e => {{
+  if(e.key === 'Escape' && activeWizard){{ closePrimitiveWizard(); return; }}
+  const tag = (document.activeElement && document.activeElement.tagName || '').toLowerCase();
+  if(tag === 'input' || tag === 'textarea' || tag === 'select' || e.ctrlKey || e.metaKey || e.altKey) return;
+  if(document.querySelector('.modal-backdrop.open')) return;
+  const map = {{ w:'wire', a:'arc', h:'helix', p:'patch', t:'transform', r:'reflect', l:'load', i:'sheath', m:'material', o:'port', e:'excitation', n:'monitor' }};
+  const prim = map[e.key.toLowerCase()];
+  if(prim){{ e.preventDefault(); openPrimitiveWizard(prim); }}
+}});
 async function loadTemplates(){{
   const list = await (await fetch('/api/v1/templates')).json();
   const menu = document.getElementById('menu-templates'); menu.innerHTML = '';
@@ -1649,6 +2196,6 @@ loadTemplates(); renderRecentsMenu(); renderInspector(); applyPaneLayout(); upda
 logMessage('info', 'Red_Nec Studio ready (run Inspect to unlock Solve)');
 </script>
 </body>
-</html>"#
+</html>"##
     )
 }

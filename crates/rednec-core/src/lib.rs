@@ -19,12 +19,14 @@ pub use export::{
 };
 pub use expr::{eval_expression, EvalContext, ExprValue, Variable, VariableKind, SPEED_OF_LIGHT};
 pub use geometry::{compile_geometry, ExprVec3, GeometryCommand, SegmentSoA, Vec3};
-pub use linter::{lint_excitations, lint_project, lint_segments, Diagnostic, LintReport, Severity};
+pub use linter::{
+    lint_excitations, lint_ports, lint_project, lint_segments, Diagnostic, LintReport, Severity,
+};
 pub use mesh::{parse_obj, parse_stl_ascii, SurfacePatch, TriMesh};
 pub use nec::{export_nec, parse_nec};
 pub use project::{
-    Excitation, FrequencySpec, GroundModel, InsulatedSheath, Load, Project, TransmissionLine,
-    TwoPortNetwork, SCHEMA_VERSION,
+    CustomMaterial, Excitation, FieldMonitor, FrequencySpec, GroundModel, InsulatedSheath, Load,
+    Port, PortMode, Project, TransmissionLine, TwoPortNetwork, SCHEMA_VERSION,
 };
 pub use templates::{build_template, list_templates, AntennaTemplate, TemplateInfo};
 

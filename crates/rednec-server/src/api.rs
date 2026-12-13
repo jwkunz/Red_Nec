@@ -15,8 +15,8 @@ use rednec_core::{
 };
 use rednec_opt::{optimize_project, OptimizerConfig};
 use rednec_solver::{
-    compute_far_field, compute_near_field, run_frequency_sweep, run_parameter_sweep, solve,
-    solve_with_options, NearFieldPoint, PrecisionMode, SolveOptions,
+    compute_far_field, compute_near_field, run_frequency_sweep, run_parameter_sweep,
+    run_sparam_sweep, solve, solve_with_options, NearFieldPoint, PrecisionMode, SolveOptions,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -54,6 +54,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/v1/jobs/solve", post(submit_solve_job))
         .route("/api/v1/jobs/sweep", post(submit_sweep_job))
         .route("/api/v1/jobs/param-sweep", post(submit_param_sweep_job))
+        .route("/api/v1/jobs/sparams", post(submit_sparam_job))
         .route("/api/v1/jobs/optimize", post(submit_optimize_job))
         .route("/api/v1/jobs/{id}", get(get_job))
         .route("/api/v1/jobs/{id}/cancel", post(cancel_job))
@@ -583,6 +584,101 @@ async fn submit_param_sweep_job(
         match res {
             Ok(Ok(result)) => {
                 state_clone.complete_job(&id_clone, JobOutput::ParameterSweep { result });
+            }
+            Ok(Err(e)) => state_clone.fail_job(&id_clone, e),
+            Err(e) => state_clone.fail_job(&id_clone, e.to_string()),
+        }
+    });
+
+    (StatusCode::ACCEPTED, Json(JobSubmitted { job_id })).into_response()
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+pub struct SParamJobRequest {
+    pub project: Project,
+}
+
+async fn submit_sparam_job(
+    State(state): State<AppState>,
+    Json(req): Json<SParamJobRequest>,
+) -> Response {
+    if req.project.ports.is_empty() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "At least one Port is required for S-parameter extraction" })),
+        )
+            .into_response();
+    }
+    match lint_project(&req.project) {
+        Ok(report) if report.error_count() > 0 || report.warning_count() > 0 => {
+            return (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                Json(json!({
+                    "error": format!(
+                        "S-parameter sweep locked out: inspection failed with {} error(s) and {} warning(s)",
+                        report.error_count(),
+                        report.warning_count()
+                    ),
+                    "report": report,
+                })),
+            )
+                .into_response();
+        }
+        Err(e) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "error": e.to_string() })),
+            )
+                .into_response();
+        }
+        Ok(_) => {}
+    }
+
+    let (job_id, cancel) = state.create_job("sweep");
+    let id_clone = job_id.clone();
+    let state_clone = state.clone();
+
+    tokio::spawn(async move {
+        if cancel.load(Ordering::SeqCst) {
+            return;
+        }
+        state_clone.update_stage(
+            &id_clone,
+            "compile",
+            0.5,
+            0.10,
+            "Preparing N-port S-parameter extraction",
+        );
+        let project = req.project;
+        let cancel_bg = cancel.clone();
+        let state_bg = state_clone.clone();
+        let id_bg = id_clone.clone();
+
+        let res = tokio::task::spawn_blocking(move || {
+            if cancel_bg.load(Ordering::SeqCst) {
+                return Err("cancelled".to_string());
+            }
+            let n_ports = project.ports.len();
+            state_bg.update_stage(
+                &id_bg,
+                "sweep",
+                0.25,
+                0.40,
+                &format!("Extracting {n_ports}-port S/Z/Y matrices"),
+            );
+            let out = run_sparam_sweep(&project).map_err(|e| e.to_string())?;
+            let touchstone = out.to_touchstone(&project.name);
+            state_bg.update_stage(&id_bg, "finalize", 0.9, 0.95, "Packaging Touchstone .sNp");
+            Ok((out, touchstone))
+        })
+        .await;
+
+        if cancel.load(Ordering::SeqCst) {
+            return;
+        }
+        match res {
+            Ok(Ok((result, touchstone))) => {
+                state_clone.complete_job(&id_clone, JobOutput::SParams { result, touchstone });
             }
             Ok(Err(e)) => state_clone.fail_job(&id_clone, e),
             Err(e) => state_clone.fail_job(&id_clone, e.to_string()),

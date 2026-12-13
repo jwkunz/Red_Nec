@@ -5,7 +5,7 @@ use std::f64::consts::PI;
 
 use num_complex::Complex64;
 use rayon::prelude::*;
-use rednec_core::{Excitation, PortMode, Project, SegmentSoA, Vec3, SPEED_OF_LIGHT};
+use rednec_core::{Excitation, PortKind, PortMode, Project, SegmentSoA, Vec3, SPEED_OF_LIGHT};
 use serde::{Deserialize, Serialize};
 
 use crate::compute::{solve_linear_system, PrecisionMode, SolveOptions};
@@ -739,21 +739,49 @@ pub fn solve_with_options(
     let mut effective_excitations = project.excitations.clone();
     for port in &project.ports {
         if let Some(idx) = soa.resolve_segment_index(port.tag, port.segment) {
-            match port.mode {
-                PortMode::Driving => {
-                    effective_excitations.push(Excitation::VoltageSource {
-                        tag: port.tag,
-                        segment: port.segment,
-                        voltage: port.voltage,
-                    });
+            let v_eff = port.effective_voltage();
+            if port.mode == PortMode::Driving {
+                match port.kind {
+                    PortKind::CurrentSlope => {
+                        effective_excitations.push(Excitation::CurrentSlopeSource {
+                            tag: port.tag,
+                            segment: port.segment,
+                            voltage: v_eff,
+                        });
+                    }
+                    PortKind::DifferentialPair => {
+                        effective_excitations.push(Excitation::VoltageSource {
+                            tag: port.tag,
+                            segment: port.segment,
+                            voltage: v_eff * 0.5,
+                        });
+                        if let (Some(nt), Some(ns)) = (port.neg_tag, port.neg_segment) {
+                            effective_excitations.push(Excitation::VoltageSource {
+                                tag: nt,
+                                segment: ns,
+                                voltage: -v_eff * 0.5,
+                            });
+                        }
+                    }
+                    PortKind::LumpedDeltaGap | PortKind::CoaxialFeed => {
+                        effective_excitations.push(Excitation::VoltageSource {
+                            tag: port.tag,
+                            segment: port.segment,
+                            voltage: v_eff,
+                        });
+                    }
                 }
-                PortMode::Absorbing => {
-                    seg_loads[idx] += Complex64::new(port.z0_ohm.max(0.0), 0.0);
+            } else if let Some(z_term) = port.termination_impedance(freq_mhz) {
+                if port.kind == PortKind::DifferentialPair {
+                    seg_loads[idx] += z_term * 0.5;
+                    if let (Some(nt), Some(ns)) = (port.neg_tag, port.neg_segment) {
+                        if let Some(neg_idx) = soa.resolve_segment_index(nt, ns) {
+                            seg_loads[neg_idx] += z_term * 0.5;
+                        }
+                    }
+                } else {
+                    seg_loads[idx] += z_term;
                 }
-                PortMode::Open => {
-                    seg_loads[idx] += Complex64::new(1.0e9, 0.0);
-                }
-                PortMode::Short => {}
             }
         }
     }

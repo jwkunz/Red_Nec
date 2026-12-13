@@ -89,6 +89,7 @@ main {{ position: relative; background: #0a0909; overflow: hidden; }}
 .port-absorbing {{ background: #78350f; color: #f0d0a0; }}
 .port-short {{ background: #1e3a8a; color: #dbeafe; }}
 .port-open {{ background: #3b271e; color: #d8bc90; }}
+.port-complex_load {{ background: #581c87; color: #f3e8ff; }}
 .wizard-overlay {{ display: none; position: absolute; top: 12px; right: 12px; width: 320px; max-width: calc(100% - 24px); background: rgba(20, 16, 16, 0.95); border: 1px solid var(--border-bronze); border-radius: 9px; padding: 12px 14px; box-shadow: 0 12px 32px rgba(0,0,0,0.8); z-index: 30; }}
 .wizard-overlay.open {{ display: block; }}
 .wizard-head {{ display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-umber); padding-bottom: 6px; margin-bottom: 8px; }}
@@ -178,6 +179,7 @@ footer {{ grid-column: 1 / -1; background: var(--bg-surface); border-top: 1px so
         <button class="menu-action" id="menu-solve" onclick="closeMenus(); runSolve()" disabled><span>Solve</span><span class="menu-hint">F5</span></button>
         <div class="menu-sep"></div>
         <button class="menu-action" id="menu-sweep" onclick="openSweepModal()" disabled><span>Frequency Sweep...</span></button>
+        <button class="menu-action" id="menu-sparams" onclick="closeMenus(); runSParams()" disabled><span>Extract S-Parameters (.sNp)</span></button>
         <button class="menu-action" onclick="openOptimizeModal()"><span>Optimize...</span></button>
       </div>
     </div>
@@ -1023,7 +1025,7 @@ async function confirmRunOptimize(){{
 function updateSolveLockout(){{
   const locked = !inspectPassed;
   const tip = locked ? 'Run Inspect with 0 warnings and 0 errors to unlock Solve' : '';
-  ['btn-solve', 'btn-sweep', 'menu-solve', 'menu-sweep'].forEach(id => {{
+  ['btn-solve', 'btn-sweep', 'menu-solve', 'menu-sweep', 'menu-sparams'].forEach(id => {{
     const el = document.getElementById(id);
     if(el){{ el.disabled = locked; el.title = tip; }}
   }});
@@ -1328,11 +1330,14 @@ function renderElementTree(){{
   const portsFolder = makeTreeFolder('bc_ports', 'Ports', ports.length + exs.length, true, 'port');
   ports.forEach((pt, i) => {{
     const mode = pt.mode || 'driving';
+    const pkind = pt.kind || 'lumped_delta_gap';
     const v = cx(pt.voltage ?? [1, 0]);
-    const badge = `<span class="port-badge port-${{mode}}">${{mode}}</span>`;
+    const badge = `<span class="port-badge port-${{mode}}">${{mode.replace('_',' ')}}</span>`;
+    const diffTxt = pkind === 'differential_pair' ? ` / -(${{pt.neg_tag ?? '?'}}:${{pt.neg_segment ?? '?'}})` : '';
+    const ampPh = (Number(pt.amplitude ?? 1) !== 1 || Number(pt.phase_deg ?? 0) !== 0) ? ` · ${{Number(pt.amplitude ?? 1).toFixed(2)}}∠${{Number(pt.phase_deg ?? 0).toFixed(0)}}°` : '';
     const sub = mode === 'driving'
-      ? `Tag ${{pt.tag}}, Seg ${{pt.segment}} · Z0=${{pt.z0_ohm}}Ω · V=${{v.re.toFixed(2)}}${{v.im>=0?'+':'-'}}j${{Math.abs(v.im).toFixed(2)}}V`
-      : `Tag ${{pt.tag}}, Seg ${{pt.segment}} · Z0=${{pt.z0_ohm}}Ω`;
+      ? `Tag ${{pt.tag}}:${{pt.segment}}${{diffTxt}} · ${{pkind.replace(/_/g,' ')}} · Z0=${{pt.z0_ohm}}Ω · V=${{v.re.toFixed(1)}}${{v.im>=0?'+':'-'}}j${{Math.abs(v.im).toFixed(1)}}V${{ampPh}}`
+      : (mode === 'complex_load' ? `Tag ${{pt.tag}}:${{pt.segment}}${{diffTxt}} · Z_L=${{cx(pt.load_impedance ?? [0,0]).re}}+j${{cx(pt.load_impedance ?? [0,0]).im}}Ω` : `Tag ${{pt.tag}}:${{pt.segment}}${{diffTxt}} · Z0=${{pt.z0_ohm}}Ω`);
     portsFolder.body.appendChild(makeTreeItem(
       pt.name || `Port ${{i+1}}`,
       sub,
@@ -1787,15 +1792,21 @@ function getWizardSteps(kind){{
       ]}}
     ],
     port: [
-      {{ title: 'Network Port — Attachment', hint: 'Attach an S-parameter / driven port to a wire element and segment.', fields: [
+      {{ title: 'Network Port — Feed & Attachment', hint: 'Choose port type (Lumped, Current-Slope, Coax, Differential Pair) and wire segment(s).', fields: [
         {{ id: 'name', label: 'Port Name', row: 'pt0' }},
-        {{ id: 'tag', label: 'Element Tag', type: 'number', row: 'pt1' }},
-        {{ id: 'segment', label: 'Segment (1-based)', type: 'number', row: 'pt1' }}
+        {{ id: 'port_kind', label: 'Port Type', type: 'select', options: [['lumped_delta_gap','Lumped Delta-Gap (EX 0)'],['current_slope','Current-Slope (EX 5)'],['coaxial_feed','Coaxial / Waveguide Feed'],['differential_pair','Differential Pair (+/-)']], row: 'pt0' }},
+        {{ id: 'tag', label: '+Tag', type: 'number', row: 'pt1' }},
+        {{ id: 'segment', label: '+Segment', type: 'number', row: 'pt1' }},
+        {{ id: 'neg_tag', label: '-Tag (Diff)', type: 'number', row: 'pt2' }},
+        {{ id: 'neg_segment', label: '-Seg (Diff)', type: 'number', row: 'pt2' }}
       ]}},
-      {{ title: 'Network Port — Mode & Impedance', hint: 'Configure port termination (Driving, Absorbing, Short, Open) and Z0.', fields: [
-        {{ id: 'mode', label: 'Port Mode', type: 'select', options: [['driving','Driving (Voltage Source)'],['absorbing','Absorbing (Matched Z0)'],['short','Short Circuit (0 Ω)'],['open','Open Circuit (∞ Ω)']], row: 'pt2' }},
-        {{ id: 'z0_ohm', label: 'Source Impedance Z0 (Ω)', row: 'pt3' }},
-        {{ id: 'v_re', label: 'V Real (V)', row: 'pt4' }}, {{ id: 'v_im', label: 'V Imag (V)', row: 'pt4' }}
+      {{ title: 'Network Port — Mode, Weighting & Load', hint: 'Configure Driving/Absorbing/Short/Open/Complex Load, Z0, phase/amplitude, or RLC load.', fields: [
+        {{ id: 'mode', label: 'Port Mode', type: 'select', options: [['driving','Driving (Voltage Source)'],['absorbing','Absorbing (Matched Z0)'],['short','Short Circuit (0 Ω)'],['open','Open Circuit (∞ Ω)'],['complex_load','Complex Load (R+jX / RLC)']], row: 'pt3' }},
+        {{ id: 'z0_ohm', label: 'Z0 (Ω)', row: 'pt3' }},
+        {{ id: 'v_re', label: 'V Real (V)', row: 'pt4' }}, {{ id: 'v_im', label: 'V Imag (V)', row: 'pt4' }},
+        {{ id: 'amplitude', label: 'Amplitude', row: 'pt5' }}, {{ id: 'phase_deg', label: 'Phase (deg)', row: 'pt5' }},
+        {{ id: 'load_r', label: 'Load R (Ω)', row: 'pt6' }}, {{ id: 'load_x', label: 'Load X (Ω)', row: 'pt6' }},
+        {{ id: 'load_l', label: 'Load L (H)', row: 'pt7' }}, {{ id: 'load_c', label: 'Load C (F)', row: 'pt7' }}
       ]}}
     ],
     monitor: [
@@ -1824,7 +1835,7 @@ function defaultWizardData(kind, editIdx){{
   if(kind === 'load'){{ const ld = hasEdit ? currentProject.loads[editIdx] : null; return ld ? {{ load_type: ld.type, tag: ld.tag, seg_start: ld.seg_start, seg_end: ld.seg_end, r_ohm: ld.r_ohm ?? ld.sigma_s_per_m ?? (ld.z_ohm ? cx(ld.z_ohm).re : 50), l_henry: ld.l_henry ?? (ld.z_ohm ? cx(ld.z_ohm).im : 0), c_farad: ld.c_farad ?? 0 }} : {{ load_type: 'series_rlc', tag: 1, seg_start: 1, seg_end: 1, r_ohm: '50', l_henry: '0', c_farad: '0' }}; }}
   if(kind === 'sheath'){{ const sh = hasEdit ? currentProject.sheaths[editIdx] : null; return sh ? {{ tag: sh.tag, seg_start: sh.seg_start, seg_end: sh.seg_end, eps_r: sh.eps_r, sigma_s_per_m: sh.sigma_s_per_m, outer_radius_m: sh.outer_radius_m }} : {{ tag: 1, seg_start: 1, seg_end: 21, eps_r: '3.5', sigma_s_per_m: '0', outer_radius_m: '0.003' }}; }}
   if(kind === 'material'){{ const m = hasEdit ? currentProject.custom_materials[editIdx] : null; return m ? {{ ...m }} : {{ name: 'FR4', eps_r: '4.4', mu_r: '1.0', sigma_s_per_m: '0.001', description: 'PCB substrate' }}; }}
-  if(kind === 'port'){{ const pt = hasEdit ? currentProject.ports[editIdx] : null; if(pt){{ const v = cx(pt.voltage ?? [1,0]); return {{ name: pt.name, tag: pt.tag, segment: pt.segment, mode: pt.mode || 'driving', z0_ohm: pt.z0_ohm ?? 50, v_re: v.re, v_im: v.im }}; }} return {{ name: `Port ${{(currentProject.ports || []).length + 1}}`, tag: 1, segment: 1, mode: 'driving', z0_ohm: String(prefs.z0 || 50), v_re: '1', v_im: '0' }}; }}
+  if(kind === 'port'){{ const pt = hasEdit ? currentProject.ports[editIdx] : null; if(pt){{ const v = cx(pt.voltage ?? [1,0]); const zl = cx(pt.load_impedance ?? [0,0]); return {{ name: pt.name, port_kind: pt.kind || 'lumped_delta_gap', tag: pt.tag, segment: pt.segment, neg_tag: pt.neg_tag ?? '', neg_segment: pt.neg_segment ?? '', mode: pt.mode || 'driving', z0_ohm: pt.z0_ohm ?? 50, v_re: v.re, v_im: v.im, amplitude: pt.amplitude ?? 1.0, phase_deg: pt.phase_deg ?? 0.0, load_r: zl.re, load_x: zl.im, load_l: pt.load_l_henry ?? 0, load_c: pt.load_c_farad ?? 0 }}; }} return {{ name: `Port ${{(currentProject.ports || []).length + 1}}`, port_kind: 'lumped_delta_gap', tag: 1, segment: 1, neg_tag: '', neg_segment: '', mode: 'driving', z0_ohm: String(prefs.z0 || 50), v_re: '1', v_im: '0', amplitude: '1', phase_deg: '0', load_r: '50', load_x: '0', load_l: '0', load_c: '0' }}; }}
   if(kind === 'monitor'){{ const m = hasEdit ? currentProject.field_monitors[editIdx] : null; if(m){{ return m.type === 'near_field_slice' ? {{ name: m.name, mon_type: m.type, plane: m.plane, offset_m: m.offset_m, span_m: m.span_m, resolution: m.resolution }} : (m.type === 'near_field_point' ? {{ name: m.name, mon_type: m.type, plane: m.position.join(','), offset_m: 0, span_m: 0, resolution: 1 }} : {{ name: m.name, mon_type: m.type, plane: m.cut_plane, offset_m: m.fixed_angle_deg, span_m: m.step_deg, resolution: 72 }}); }} return {{ name: `Monitor ${{(currentProject.field_monitors || []).length + 1}}`, mon_type: 'near_field_slice', plane: 'xz', offset_m: '0', span_m: '2.0', resolution: 21 }}; }}
   return {{}};
 }}
@@ -1924,7 +1935,8 @@ function commitPrimitiveWizard(){{
     const mat = {{ name: String(data.name || 'Custom').trim(), eps_r: Math.max(1.0, numEval(data.eps_r, 1.0)), mu_r: Math.max(1e-3, numEval(data.mu_r, 1.0)), sigma_s_per_m: Math.max(0, numEval(data.sigma_s_per_m, 0)), description: String(data.description || '').trim() }};
     if(editIdx >= 0) currentProject.custom_materials[editIdx] = mat; else currentProject.custom_materials.push(mat);
   }} else if(kind === 'port'){{
-    const pt = {{ name: String(data.name || 'Port').trim(), tag: Math.max(0, Number(data.tag) || 1), segment: Math.max(1, Number(data.segment) || 1), mode: data.mode || 'driving', z0_ohm: Math.max(0.1, numEval(data.z0_ohm, 50)), voltage: [numEval(data.v_re, 1), numEval(data.v_im, 0)] }};
+    const pk = data.port_kind || 'lumped_delta_gap';
+    const pt = {{ name: String(data.name || 'Port').trim(), kind: pk, tag: Math.max(0, Number(data.tag) || 1), segment: Math.max(1, Number(data.segment) || 1), neg_tag: pk === 'differential_pair' && String(data.neg_tag).trim() !== '' ? Number(data.neg_tag) : null, neg_segment: pk === 'differential_pair' && String(data.neg_segment).trim() !== '' ? Number(data.neg_segment) : null, mode: data.mode || 'driving', z0_ohm: Math.max(0.1, numEval(data.z0_ohm, 50)), voltage: [numEval(data.v_re, 1), numEval(data.v_im, 0)], amplitude: numEval(data.amplitude, 1), phase_deg: numEval(data.phase_deg, 0), load_impedance: [numEval(data.load_r, 0), numEval(data.load_x, 0)], load_l_henry: Math.max(0, numEval(data.load_l, 0)), load_c_farad: Math.max(0, numEval(data.load_c, 0)) }};
     if(editIdx >= 0) currentProject.ports[editIdx] = pt; else currentProject.ports.push(pt);
   }} else if(kind === 'monitor'){{
     const name = String(data.name || 'Monitor').trim();
@@ -2164,6 +2176,37 @@ async function runParameterSweep(paramName, start, end, count, z0Override){{
   const jr = await pollJob(job_id);
   if(jr && jr.status === 'completed'){{ lastSweep = jr.output.result; drawSmith(); const best = lastSweep.points.reduce((a, b) => a.swr < b.swr ? a : b); logMessage('ok', `Parameter sweep complete (${{lastSweep.points.length}} pts, min SWR ${{best.swr.toFixed(2)}} at ${{paramName}}=${{best.param_value.toFixed(4)}})`); }}
   else if(jr && jr.status === 'failed'){{ logMessage('error', `Parameter sweep failed: ${{jr.error || 'unknown error'}}`); }}
+}}
+async function runSParams(){{
+  if(!inspectPassed){{ logMessage('warn', 'S-parameter extraction locked out: run Inspect with 0 warnings/errors first'); return; }}
+  if(!(currentProject.ports || []).length){{ logMessage('warn', 'Add at least one Port under Boundary Conditions \\ Ports first'); return; }}
+  syncFreq(); logMessage('info', `Extracting ${{currentProject.ports.length}}-port S-parameter matrix...`);
+  const resp = await fetch('/api/v1/jobs/sparams', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify({{ project: currentProject }}) }});
+  if(!resp.ok){{
+    const errData = await resp.json().catch(() => ({{ error: resp.statusText }}));
+    logMessage('error', errData.error || 'S-parameter job rejected');
+    return;
+  }}
+  const {{ job_id }} = await resp.json();
+  const jr = await pollJob(job_id);
+  if(jr && jr.status === 'completed'){{
+    const res = jr.output.result;
+    const snp = jr.output.touchstone;
+    const n = res.n_ports;
+    if(res.points.length){{
+      lastSweep = {{ z0_ohm: res.z0_ohms[0] || 50, points: res.points.map(p => ({{ frequency_mhz: p.frequency_mhz, gamma: p.s_matrix[0] }})) }};
+      drawSmith();
+      const s11 = cx(res.points[0].s_matrix[0]);
+      const s11Db = (20 * Math.log10(Math.max(1e-9, Math.hypot(s11.re, s11.im)))).toFixed(2);
+      let msg = `${{n}}-port S-params extracted (${{res.points.length}} freqs): S11=${{s11Db}} dB`;
+      if(n >= 2){{ const s21 = cx(res.points[0].s_matrix[n]); const s21Db = (20 * Math.log10(Math.max(1e-9, Math.hypot(s21.re, s21.im)))).toFixed(2); msg += `, S21=${{s21Db}} dB`; }}
+      logMessage('ok', msg);
+      const fname = `${{(currentProject.name || 'antenna').replace(/[^a-zA-Z0-9_-]/g,'_')}}.s${{n}}p`;
+      downloadBlob(fname, snp, 'text/plain');
+    }}
+  }} else if(jr && jr.status === 'failed'){{
+    logMessage('error', `S-parameter extraction failed: ${{jr.error || 'unknown error'}}`);
+  }}
 }}
 async function runOptimize(configOverride){{
   let config = configOverride;

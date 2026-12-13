@@ -11,6 +11,7 @@ pub mod loads;
 pub mod mom;
 pub mod nec4;
 pub mod rwg;
+pub mod sparam;
 pub mod symmetry;
 
 pub use compute::{
@@ -48,6 +49,7 @@ pub use rwg::{
     assemble_rwg_matrix, build_rwg_bases, detect_wire_surface_junctions, solve_mfie_patches,
     solve_rwg_plane_wave, RwgBasis, RwgSolveResult, SurfaceFormulation, WireSurfaceJunction,
 };
+pub use sparam::{extract_sparameters, run_sparam_sweep, SParamPoint, SParamSweepResult};
 pub use symmetry::{PlanarSymmetry, SymmetryPlane};
 
 pub fn solver_version() -> &'static str {

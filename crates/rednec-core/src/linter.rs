@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::CoreError;
 use crate::expr::SPEED_OF_LIGHT;
 use crate::geometry::{SegmentSoA, Vec3};
-use crate::project::{Excitation, GroundModel, Port, PortMode, Project};
+use crate::project::{Excitation, GroundModel, Port, PortKind, PortMode, Project};
 
 /// Severity of a geometry validation diagnostic.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -102,10 +102,9 @@ pub fn lint_ports(soa: &SegmentSoA, ports: &[Port], report: &mut LintReport) {
                     segments: vec![seg_idx],
                 });
             }
+            let v_eff = port.effective_voltage();
             if port.mode == PortMode::Driving
-                && (!port.voltage.re.is_finite()
-                    || !port.voltage.im.is_finite()
-                    || port.voltage.norm() <= 0.0)
+                && (!v_eff.re.is_finite() || !v_eff.im.is_finite() || v_eff.norm() <= 0.0)
             {
                 report.diagnostics.push(Diagnostic {
                     code: "ZERO_PORT_VOLTAGE".to_string(),
@@ -116,6 +115,46 @@ pub fn lint_ports(soa: &SegmentSoA, ports: &[Port], report: &mut LintReport) {
                     ),
                     segments: vec![seg_idx],
                 });
+            }
+            if port.kind == PortKind::DifferentialPair {
+                match (port.neg_tag, port.neg_segment) {
+                    (Some(nt), Some(ns)) => {
+                        if let Some(neg_idx) = soa.resolve_segment_index(nt, ns) {
+                            if neg_idx == seg_idx {
+                                report.diagnostics.push(Diagnostic {
+                                    code: "DIFF_PORT_SAME_SEGMENT".to_string(),
+                                    severity: Severity::Error,
+                                    message: format!(
+                                        "Differential port #{p_num} ('{}') positive and negative terminals reference the same segment.",
+                                        port.name
+                                    ),
+                                    segments: vec![seg_idx],
+                                });
+                            }
+                        } else {
+                            report.diagnostics.push(Diagnostic {
+                                code: "INVALID_DIFF_PORT_NEG_SEGMENT".to_string(),
+                                severity: Severity::Error,
+                                message: format!(
+                                    "Differential port #{p_num} ('{}') negative terminal (tag={nt}, segment={ns}) does not exist.",
+                                    port.name
+                                ),
+                                segments: vec![seg_idx],
+                            });
+                        }
+                    }
+                    _ => {
+                        report.diagnostics.push(Diagnostic {
+                            code: "MISSING_DIFF_PORT_NEG_TERMINAL".to_string(),
+                            severity: Severity::Error,
+                            message: format!(
+                                "Differential port #{p_num} ('{}') requires neg_tag and neg_segment.",
+                                port.name
+                            ),
+                            segments: vec![seg_idx],
+                        });
+                    }
+                }
             }
         } else {
             report.diagnostics.push(Diagnostic {

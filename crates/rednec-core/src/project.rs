@@ -213,6 +213,29 @@ pub struct CustomMaterial {
     pub description: String,
 }
 
+fn default_one_f64() -> f64 {
+    1.0
+}
+
+fn default_zero_complex() -> Complex64 {
+    Complex64::new(0.0, 0.0)
+}
+
+/// Physical feed / geometry type of a network port.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PortKind {
+    /// Standard delta-gap voltage/impedance port (`EX 0`).
+    #[default]
+    LumpedDeltaGap,
+    /// Current-slope-discontinuity feed (`EX 5`).
+    CurrentSlope,
+    /// Coaxial / waveguide aperture feed with characteristic impedance.
+    CoaxialFeed,
+    /// Balanced differential port pair across two segments (`+V/2` and `-V/2`).
+    DifferentialPair,
+}
+
 /// Termination / excitation mode of a network port for S-parameter and driven analysis.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -222,20 +245,71 @@ pub enum PortMode {
     Absorbing,
     Short,
     Open,
+    /// Arbitrary complex load termination (`R + jX` plus optional series `L`/`C`).
+    ComplexLoad,
 }
 
-/// Network port boundary condition attached to a wire element/segment.
+/// Network port boundary condition attached to one (or two for differential) wire segments.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Port {
     pub name: String,
+    #[serde(default)]
+    pub kind: PortKind,
     pub tag: u32,
     pub segment: usize,
+    /// Optional negative-terminal tag for [`PortKind::DifferentialPair`].
+    #[serde(default)]
+    pub neg_tag: Option<u32>,
+    /// Optional negative-terminal 1-based segment for [`PortKind::DifferentialPair`].
+    #[serde(default)]
+    pub neg_segment: Option<usize>,
     #[serde(default)]
     pub mode: PortMode,
     #[serde(default = "default_z0_ohm")]
     pub z0_ohm: f64,
     #[serde(default = "default_unit_voltage")]
     pub voltage: Complex64,
+    /// Scalar amplitude weight applied to `voltage`.
+    #[serde(default = "default_one_f64")]
+    pub amplitude: f64,
+    /// Phase shift in degrees applied to `voltage`.
+    #[serde(default)]
+    pub phase_deg: f64,
+    /// Fixed complex termination impedance `R + jX` (Ohms) when `mode == PortMode::ComplexLoad`.
+    #[serde(default = "default_zero_complex")]
+    pub load_impedance: Complex64,
+    /// Optional series inductance (Henries) when `mode == PortMode::ComplexLoad`.
+    #[serde(default)]
+    pub load_l_henry: f64,
+    /// Optional series capacitance (Farads) when `mode == PortMode::ComplexLoad`.
+    #[serde(default)]
+    pub load_c_farad: f64,
+}
+
+impl Port {
+    /// Computes the effective complex driving voltage including amplitude and phase weighting.
+    pub fn effective_voltage(&self) -> Complex64 {
+        let ph = self.phase_deg.to_radians();
+        let rot = Complex64::new(ph.cos(), ph.sin());
+        self.voltage * self.amplitude * rot
+    }
+
+    /// Computes the passive series termination impedance (Ohms) at `freq_mhz`, if any.
+    pub fn termination_impedance(&self, freq_mhz: f64) -> Option<Complex64> {
+        match self.mode {
+            PortMode::Driving | PortMode::Short => None,
+            PortMode::Absorbing => Some(Complex64::new(self.z0_ohm.max(0.0), 0.0)),
+            PortMode::Open => Some(Complex64::new(1.0e9, 0.0)),
+            PortMode::ComplexLoad => {
+                let omega = 2.0 * std::f64::consts::PI * freq_mhz * 1e6;
+                let mut x = self.load_impedance.im + omega * self.load_l_henry;
+                if self.load_c_farad > 0.0 && omega > 0.0 {
+                    x -= 1.0 / (omega * self.load_c_farad);
+                }
+                Some(Complex64::new(self.load_impedance.re, x))
+            }
+        }
+    }
 }
 
 /// Field monitor boundary condition for near-field or far-field observation.

@@ -76,6 +76,9 @@ mod tests {
         assert!(html.contains("Boundary Conditions"));
         assert!(html.contains("Field Monitors"));
         assert!(html.contains("port-driving"));
+        assert!(html.contains("port-complex_load"));
+        assert!(html.contains("/api/v1/jobs/sparams"));
+        assert!(html.contains("differential_pair"));
         assert!(html.contains("modal-element-editor"));
         assert!(html.contains("modal-excitation-editor"));
         assert!(html.contains("openElementEditor"));

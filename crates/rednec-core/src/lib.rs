@@ -26,7 +26,7 @@ pub use mesh::{parse_obj, parse_stl_ascii, SurfacePatch, TriMesh};
 pub use nec::{export_nec, parse_nec};
 pub use project::{
     CustomMaterial, Excitation, FieldMonitor, FrequencySpec, GroundModel, InsulatedSheath, Load,
-    Port, PortMode, Project, TransmissionLine, TwoPortNetwork, SCHEMA_VERSION,
+    Port, PortKind, PortMode, Project, TransmissionLine, TwoPortNetwork, SCHEMA_VERSION,
 };
 pub use templates::{build_template, list_templates, AntennaTemplate, TemplateInfo};
 

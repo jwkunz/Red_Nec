@@ -16,8 +16,9 @@ use rednec_core::{
 };
 use rednec_opt::{optimize_project, OptimizerConfig};
 use rednec_solver::{
-    compute_far_field, compute_near_field, run_frequency_sweep, run_parameter_sweep,
-    run_sparam_sweep, solve, solve_with_options, NearFieldPoint, PrecisionMode, SolveOptions,
+    compute_far_field, compute_near_field, evaluate_all_monitors, export_monitor_csv,
+    run_frequency_sweep, run_parameter_sweep, run_sparam_sweep, solve, solve_with_options,
+    MonitorOutput, NearFieldPoint, PrecisionMode, SolveOptions,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -54,6 +55,7 @@ pub fn build_router(state: AppState) -> Router {
             post(evaluate_variables_handler),
         )
         .route("/api/v1/near-field", post(near_field_handler))
+        .route("/api/v1/monitors/evaluate", post(evaluate_monitors_handler))
         .route("/api/v1/jobs/solve", post(submit_solve_job))
         .route("/api/v1/jobs/sweep", post(submit_sweep_job))
         .route("/api/v1/jobs/param-sweep", post(submit_param_sweep_job))
@@ -104,6 +106,34 @@ async fn near_field_handler(
     let solved = solve(&req.project, freq).map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
     let pts = req.slice.sample_points();
     Ok(Json(compute_near_field(&soa, &solved, &req.project, &pts)))
+}
+
+#[derive(Debug, Deserialize)]
+struct EvaluateMonitorsRequest {
+    project: Project,
+    freq_mhz: Option<f64>,
+}
+
+#[derive(Debug, Serialize)]
+struct EvaluatedMonitorEntry {
+    output: MonitorOutput,
+    csv: String,
+}
+
+async fn evaluate_monitors_handler(
+    Json(req): Json<EvaluateMonitorsRequest>,
+) -> Result<Json<Vec<EvaluatedMonitorEntry>>, (StatusCode, String)> {
+    let freq = req.freq_mhz.unwrap_or(req.project.frequency.start_mhz);
+    let outputs = evaluate_all_monitors(&req.project, freq)
+        .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
+    let entries = outputs
+        .into_iter()
+        .map(|output| {
+            let csv = export_monitor_csv(&output);
+            EvaluatedMonitorEntry { output, csv }
+        })
+        .collect();
+    Ok(Json(entries))
 }
 
 async fn serve_logo() -> Response {

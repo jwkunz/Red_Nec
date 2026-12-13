@@ -180,6 +180,7 @@ footer {{ grid-column: 1 / -1; background: var(--bg-surface); border-top: 1px so
         <div class="menu-sep"></div>
         <button class="menu-action" id="menu-sweep" onclick="openSweepModal()" disabled><span>Frequency Sweep...</span></button>
         <button class="menu-action" id="menu-sparams" onclick="closeMenus(); runSParams()" disabled><span>Extract S-Parameters (.sNp)</span></button>
+        <button class="menu-action" id="menu-monitors" onclick="closeMenus(); runMonitors()" disabled><span>Evaluate Field Monitors</span></button>
         <button class="menu-action" onclick="openOptimizeModal()"><span>Optimize...</span></button>
       </div>
     </div>
@@ -555,6 +556,8 @@ let editingExcitationIdx = -1;
 let editingVariableName = null;
 let activeWizard = null;
 let treeCollapsed = {{}};
+let monitorResults = [];
+let monitorVisible = {{}};
 let paneVisibility = {{
   freq: true, overlay: true, variables: true, elements: true,
   viewport: true,
@@ -821,6 +824,8 @@ function clearSimulationData(){{
   lastSweep = null;
   lastSolve = null;
   lastNearField = null;
+  monitorResults = [];
+  monitorVisible = {{}};
   inspectPassed = false;
   updateSolveLockout();
   const nf = document.getElementById('toggle-nf');
@@ -1030,7 +1035,7 @@ async function confirmRunOptimize(){{
 function updateSolveLockout(){{
   const locked = !inspectPassed;
   const tip = locked ? 'Run Inspect with 0 warnings and 0 errors to unlock Solve' : '';
-  ['btn-solve', 'btn-sweep', 'menu-solve', 'menu-sweep', 'menu-sparams'].forEach(id => {{
+  ['btn-solve', 'btn-sweep', 'menu-solve', 'menu-sweep', 'menu-sparams', 'menu-monitors'].forEach(id => {{
     const el = document.getElementById(id);
     if(el){{ el.disabled = locked; el.title = tip; }}
   }});
@@ -1174,8 +1179,30 @@ function draw(){{
     if(m.type === 'near_field_point' && Array.isArray(m.position)){{ 
       const mp = project3d(m.position);
       ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.5; ctx.strokeRect(mp[0]-4, mp[1]-4, 8, 8);
+    }} else if(m.type === 'near_field_box' && Array.isArray(m.center) && Array.isArray(m.size)){{ 
+      const c = m.center, sz = m.size;
+      const hx = Math.abs(sz[0])*0.5, hy = Math.abs(sz[1])*0.5, hz = Math.abs(sz[2])*0.5;
+      const corners = [
+        [c[0]-hx,c[1]-hy,c[2]-hz],[c[0]+hx,c[1]-hy,c[2]-hz],[c[0]+hx,c[1]+hy,c[2]-hz],[c[0]-hx,c[1]+hy,c[2]-hz],
+        [c[0]-hx,c[1]-hy,c[2]+hz],[c[0]+hx,c[1]-hy,c[2]+hz],[c[0]+hx,c[1]+hy,c[2]+hz],[c[0]-hx,c[1]+hy,c[2]+hz]
+      ];
+      [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]].forEach(([a,b]) => line3d(corners[a], corners[b], 'rgba(56,189,248,0.65)', 1.2));
     }}
   }}
+  monitorResults.forEach((entry, idx) => {{
+    if(monitorVisible[idx] === false) return;
+    const out = entry.output;
+    if(out.kind === 'near_field_slice' || out.kind === 'near_field_box'){{
+      const maxE = Math.max(1e-6, out.max_e_v_per_m || 1);
+      const lim = out.exposure_limit_w_per_m2 || 10.0;
+      for(const p of (out.points || [])){{ 
+        const norm = Math.min(1, p.e_mag_v_per_m / maxE);
+        const s = project3d(p.position);
+        ctx.fillStyle = p.power_density_w_per_m2 >= lim ? 'rgba(242,226,196,0.92)' : `rgba(56,189,248,${{(0.15 + 0.65 * norm).toFixed(2)}})`;
+        ctx.fillRect(s[0]-2.5, s[1]-2.5, 5, 5);
+      }}
+    }}
+  }});
   drawWizardGhost(env, segs);
 }}
 function drawPolar(){{
@@ -1413,16 +1440,45 @@ function renderElementTree(){{
   // 2b. Boundary Conditions \ Field Monitors
   const monFolder = makeTreeFolder('bc_monitors', 'Field Monitors', monitors.length, true, 'monitor');
   monitors.forEach((m, i) => {{
-    const sub = m.type === 'near_field_slice'
-      ? `${{m.plane.toUpperCase()}} slice @ ${{m.offset_m}}m (span ${{m.span_m}}m, ${{m.resolution}}×${{m.resolution}})`
-      : (m.type === 'near_field_point' ? `Point (${{m.position.join(', ')}})` : `Far-Field ${{m.cut_plane}} @ ${{m.fixed_angle_deg}}°`);
-    monFolder.body.appendChild(makeTreeItem(
+    let sub = '';
+    if(m.type === 'near_field_slice') sub = `${{(m.plane||'xz').toUpperCase()}} slice @ ${{m.offset_m}}m (span ${{m.span_m}}m, lim ${{m.exposure_limit_w_per_m2 ?? 10}} W/m²)`;
+    else if(m.type === 'near_field_box') sub = `3D Box (${{(m.size||[]).join('×')}})m · res (${{(m.resolution||[]).join('×')}})`;
+    else if(m.type === 'near_field_point') sub = `Point (${{(m.position||[]).join(', ')}})`;
+    else if(m.type === 'far_field_cut') sub = `Far-Field ${{m.cut_plane}} @ ${{m.fixed_angle_deg}}° (step ${{m.step_deg}}°)`;
+    else if(m.type === 'far_field_sphere') sub = `3D Sphere (Δθ=${{m.theta_step_deg}}°, Δφ=${{m.phi_step_deg}}°)`;
+    else if(m.type === 'rcs_monitor') sub = `RCS ${{m.cut_plane}} (inc θ=${{m.incident_theta_deg}}°, φ=${{m.incident_phi_deg}}°)`;
+    else if(m.type === 'current_monitor') sub = `Wire Current (Tag ${{m.tag}}, segs ${{m.seg_start || 'all'}}..${{m.seg_end || 'end'}})`;
+    const resEntry = monitorResults[i];
+    const item = makeTreeItem(
       m.name || `Monitor ${{i+1}}`,
       sub,
       () => openPrimitiveWizard('monitor', i),
-      () => {{ pushUndo(); currentProject.field_monitors.splice(i, 1); renderElementTree(); draw(); logMessage('info', `Removed monitor '${{m.name}}'`); }}
-    ));
+      () => {{ pushUndo(); currentProject.field_monitors.splice(i, 1); monitorResults.splice(i, 1); renderElementTree(); draw(); logMessage('info', `Removed monitor '${{m.name}}'`); }}
+    );
+    if(resEntry){{
+      const visBtn = document.createElement('button');
+      visBtn.textContent = monitorVisible[i] === false ? 'Show' : 'Hide';
+      visBtn.style.cssText = 'padding:2px 5px;font-size:9px';
+      visBtn.onclick = () => {{ monitorVisible[i] = monitorVisible[i] === false; renderElementTree(); draw(); }};
+      const csvBtn = document.createElement('button');
+      csvBtn.textContent = 'CSV';
+      csvBtn.style.cssText = 'padding:2px 5px;font-size:9px';
+      csvBtn.onclick = () => downloadBlob(`${{(m.name||'monitor').replace(/[^a-zA-Z0-9_-]/g,'_')}}.csv`, resEntry.csv, 'text/csv');
+      const jsonBtn = document.createElement('button');
+      jsonBtn.textContent = 'JSON';
+      jsonBtn.style.cssText = 'padding:2px 5px;font-size:9px';
+      jsonBtn.onclick = () => downloadBlob(`${{(m.name||'monitor').replace(/[^a-zA-Z0-9_-]/g,'_')}}.json`, JSON.stringify(resEntry.output, null, 2), 'application/json');
+      item.appendChild(visBtn); item.appendChild(csvBtn); item.appendChild(jsonBtn);
+    }}
+    monFolder.body.appendChild(item);
   }});
+  if(monitors.length){{
+    const runBtn = document.createElement('button');
+    runBtn.textContent = 'Evaluate All Monitors';
+    runBtn.style.cssText = 'width:100%;margin-top:4px;padding:4px 8px;font-size:11px';
+    runBtn.onclick = () => runMonitors();
+    monFolder.body.appendChild(runBtn);
+  }}
   if(!monFolder.body.children.length) monFolder.body.innerHTML = '<div class="tree-empty">No field monitors</div>';
   bcFolder.body.appendChild(monFolder.wrap);
 
@@ -1890,15 +1946,16 @@ function getWizardSteps(kind){{
       ]}}
     ],
     monitor: [
-      {{ title: 'Field Monitor — Type', hint: 'Create a Near-Field Slice, Near-Field Point, or Far-Field Cut monitor.', fields: [
+      {{ title: 'Field Monitor — Type', hint: 'Select Near-Field Slice/3D Box/Point, Far-Field Cut/Sphere, RCS, or Current Monitor.', fields: [
         {{ id: 'name', label: 'Monitor Name', row: 'mn0' }},
-        {{ id: 'mon_type', label: 'Monitor Type', type: 'select', options: [['near_field_slice','Near-Field Planar Slice'],['near_field_point','Near-Field Point Probe'],['far_field_cut','Far-Field Polar Cut']], row: 'mn1' }}
+        {{ id: 'mon_type', label: 'Monitor Type', type: 'select', options: [['near_field_slice','Near-Field Planar Slice (E/H/Exposure)'],['near_field_box','Near-Field 3D Volume Box'],['near_field_point','Near-Field Point Probe'],['far_field_cut','Far-Field Polar Cut'],['far_field_sphere','Far-Field 3D Sphere'],['rcs_monitor','Radar Cross Section (RCS)'],['current_monitor','Wire Current Monitor']], row: 'mn1' }}
       ]}},
-      {{ title: 'Field Monitor — Geometry', hint: 'Specify plane/offset/span or 3D point coordinates.', fields: [
-        {{ id: 'plane', label: 'Plane (xy/xz/yz) or Cut (az/el)', row: 'mn2' }},
-        {{ id: 'offset_m', label: 'Offset (m) / Fixed Angle (deg)', row: 'mn2' }},
-        {{ id: 'span_m', label: 'Span (m) / Step (deg)', row: 'mn3' }},
-        {{ id: 'resolution', label: 'Grid Resolution', type: 'number', row: 'mn3' }}
+      {{ title: 'Field Monitor — Geometry & Limits', hint: 'Plane (xy/xz/yz), Cut (az/el), Point (x,y,z), Box size, Tag, or Exposure limit (W/m²).', fields: [
+        {{ id: 'plane', label: 'Plane / Cut / Point (x,y,z) / Tag', row: 'mn2' }},
+        {{ id: 'offset_m', label: 'Offset (m) / Fixed Deg / Seg Start', row: 'mn2' }},
+        {{ id: 'span_m', label: 'Span (m) / Step Deg / Seg End', row: 'mn3' }},
+        {{ id: 'resolution', label: 'Grid Res / Incident θ (RCS)', row: 'mn3' }},
+        {{ id: 'exposure_limit', label: 'FCC/ICNIRP Limit (W/m²) / Inc φ', row: 'mn4' }}
       ]}}
     ]
   }};
@@ -1918,7 +1975,7 @@ function defaultWizardData(kind, editIdx){{
   if(kind === 'slab'){{ const sl = hasEdit ? currentProject.dielectric_slabs[editIdx] : null; return sl ? {{ name: sl.name, cx: sl.center[0], cy: sl.center[1], cz: sl.center[2], sx: sl.size[0], sy: sl.size[1], sz: sl.size[2], material_name: sl.material_name || '', eps_r: sl.eps_r, tan_delta: sl.tan_delta ?? 0, mu_r: sl.mu_r ?? 1, mu_r_imag: sl.mu_r_imag ?? 0 }} : {{ name: `Slab ${{(currentProject.dielectric_slabs || []).length + 1}}`, cx: '0', cy: '0', cz: '-0.02', sx: '0.4', sy: '0.4', sz: '0.016', material_name: 'FR4', eps_r: '4.4', tan_delta: '0.02', mu_r: '1', mu_r_imag: '0' }}; }}
   if(kind === 'material'){{ const m = hasEdit ? currentProject.custom_materials[editIdx] : null; return m ? {{ name: m.name, eps_r: m.eps_r, tan_delta: m.tan_delta ?? 0, sigma_s_per_m: m.sigma_s_per_m ?? 0, mu_r: m.mu_r ?? 1, mu_r_imag: m.mu_r_imag ?? 0, description: m.description || '', disp_type: (m.dispersion && m.dispersion.type) || 'constant', disp_p1: (m.dispersion && m.dispersion.eps_inf) ?? 2.0, disp_p2: (m.dispersion && m.dispersion.delta_eps) ?? 0.0, disp_p3: (m.dispersion && (m.dispersion.tau_s ?? m.dispersion.f0_ghz)) ?? 1e-11, disp_p4: (m.dispersion && m.dispersion.gamma_ghz) ?? 0.5, aniso_eps: m.anisotropy ? m.anisotropy.diag_eps_r.join(',') : '' }} : {{ name: 'CustomSub', eps_r: '4.4', tan_delta: '0.02', sigma_s_per_m: '0', mu_r: '1.0', mu_r_imag: '0', description: 'Custom RF dielectric', disp_type: 'constant', disp_p1: '2.0', disp_p2: '0', disp_p3: '1e-11', disp_p4: '0.5', aniso_eps: '' }}; }}
   if(kind === 'port'){{ const pt = hasEdit ? currentProject.ports[editIdx] : null; if(pt){{ const v = cx(pt.voltage ?? [1,0]); const zl = cx(pt.load_impedance ?? [0,0]); return {{ name: pt.name, port_kind: pt.kind || 'lumped_delta_gap', tag: pt.tag, segment: pt.segment, neg_tag: pt.neg_tag ?? '', neg_segment: pt.neg_segment ?? '', mode: pt.mode || 'driving', z0_ohm: pt.z0_ohm ?? 50, v_re: v.re, v_im: v.im, amplitude: pt.amplitude ?? 1.0, phase_deg: pt.phase_deg ?? 0.0, load_r: zl.re, load_x: zl.im, load_l: pt.load_l_henry ?? 0, load_c: pt.load_c_farad ?? 0 }}; }} return {{ name: `Port ${{(currentProject.ports || []).length + 1}}`, port_kind: 'lumped_delta_gap', tag: 1, segment: 1, neg_tag: '', neg_segment: '', mode: 'driving', z0_ohm: String(prefs.z0 || 50), v_re: '1', v_im: '0', amplitude: '1', phase_deg: '0', load_r: '50', load_x: '0', load_l: '0', load_c: '0' }}; }}
-  if(kind === 'monitor'){{ const m = hasEdit ? currentProject.field_monitors[editIdx] : null; if(m){{ return m.type === 'near_field_slice' ? {{ name: m.name, mon_type: m.type, plane: m.plane, offset_m: m.offset_m, span_m: m.span_m, resolution: m.resolution }} : (m.type === 'near_field_point' ? {{ name: m.name, mon_type: m.type, plane: m.position.join(','), offset_m: 0, span_m: 0, resolution: 1 }} : {{ name: m.name, mon_type: m.type, plane: m.cut_plane, offset_m: m.fixed_angle_deg, span_m: m.step_deg, resolution: 72 }}); }} return {{ name: `Monitor ${{(currentProject.field_monitors || []).length + 1}}`, mon_type: 'near_field_slice', plane: 'xz', offset_m: '0', span_m: '2.0', resolution: 21 }}; }}
+  if(kind === 'monitor'){{ const m = hasEdit ? currentProject.field_monitors[editIdx] : null; if(m){{ if(m.type === 'near_field_slice') return {{ name: m.name, mon_type: m.type, plane: m.plane, offset_m: m.offset_m, span_m: m.span_m, resolution: m.resolution, exposure_limit: m.exposure_limit_w_per_m2 ?? 10 }}; if(m.type === 'near_field_box') return {{ name: m.name, mon_type: m.type, plane: m.center.join(','), offset_m: m.size[0], span_m: m.size[1], resolution: m.resolution[0], exposure_limit: m.exposure_limit_w_per_m2 ?? 10 }}; if(m.type === 'near_field_point') return {{ name: m.name, mon_type: m.type, plane: m.position.join(','), offset_m: 0, span_m: 0, resolution: 1, exposure_limit: 10 }}; if(m.type === 'far_field_cut') return {{ name: m.name, mon_type: m.type, plane: m.cut_plane, offset_m: m.fixed_angle_deg, span_m: m.step_deg, resolution: 72, exposure_limit: 0 }}; if(m.type === 'far_field_sphere') return {{ name: m.name, mon_type: m.type, plane: 'sphere', offset_m: m.theta_step_deg, span_m: m.phi_step_deg, resolution: 36, exposure_limit: 0 }}; if(m.type === 'rcs_monitor') return {{ name: m.name, mon_type: m.type, plane: m.cut_plane, offset_m: m.fixed_angle_deg, span_m: m.step_deg, resolution: m.incident_theta_deg, exposure_limit: m.incident_phi_deg }}; if(m.type === 'current_monitor') return {{ name: m.name, mon_type: m.type, plane: String(m.tag), offset_m: m.seg_start, span_m: m.seg_end, resolution: 0, exposure_limit: 0 }}; }} return {{ name: `Monitor ${{(currentProject.field_monitors || []).length + 1}}`, mon_type: 'near_field_slice', plane: 'xz', offset_m: '0', span_m: '2.0', resolution: '15', exposure_limit: '10.0' }}; }}
   return {{}};
 }}
 function openPrimitiveWizard(kind, editIdx = -1){{
@@ -2046,8 +2103,12 @@ function commitPrimitiveWizard(){{
     const name = String(data.name || 'Monitor').trim();
     let mon;
     if(data.mon_type === 'near_field_point'){{ const parts = String(data.plane || '0,0,0').split(',').map(s => numEval(s, 0)); mon = {{ type: 'near_field_point', name, position: [parts[0]||0, parts[1]||0, parts[2]||0] }}; }}
+    else if(data.mon_type === 'near_field_box'){{ const parts = String(data.plane || '0,0,0').split(',').map(s => numEval(s, 0)); const s0 = Math.max(0.05, numEval(data.offset_m, 0.8)); const s1 = Math.max(0.05, numEval(data.span_m, s0)); const res = Math.max(2, Math.min(11, Math.round(numEval(data.resolution, 5)))); mon = {{ type: 'near_field_box', name, center: [parts[0]||0, parts[1]||0, parts[2]||0], size: [s0, s1, s0], resolution: [res, res, res], exposure_limit_w_per_m2: Math.max(0.1, numEval(data.exposure_limit, 10)) }}; }}
     else if(data.mon_type === 'far_field_cut'){{ mon = {{ type: 'far_field_cut', name, cut_plane: String(data.plane || 'el').trim(), fixed_angle_deg: numEval(data.offset_m, 0), step_deg: Math.max(1, numEval(data.span_m, 5)) }}; }}
-    else {{ mon = {{ type: 'near_field_slice', name, plane: ['xy','xz','yz'].includes(String(data.plane).toLowerCase()) ? String(data.plane).toLowerCase() : 'xz', offset_m: numEval(data.offset_m, 0), span_m: Math.max(0.1, numEval(data.span_m, 2.0)), resolution: Math.max(4, Number(data.resolution) || 21) }}; }}
+    else if(data.mon_type === 'far_field_sphere'){{ mon = {{ type: 'far_field_sphere', name, theta_step_deg: Math.max(2, numEval(data.offset_m, 10)), phi_step_deg: Math.max(2, numEval(data.span_m, 10)) }}; }}
+    else if(data.mon_type === 'rcs_monitor'){{ mon = {{ type: 'rcs_monitor', name, cut_plane: String(data.plane || 'el').trim(), fixed_angle_deg: numEval(data.offset_m, 0), step_deg: Math.max(1, numEval(data.span_m, 5)), incident_theta_deg: numEval(data.resolution, 90), incident_phi_deg: numEval(data.exposure_limit, 0) }}; }}
+    else if(data.mon_type === 'current_monitor'){{ mon = {{ type: 'current_monitor', name, tag: Math.max(0, Math.round(numEval(data.plane, 1))), seg_start: Math.max(0, Math.round(numEval(data.offset_m, 0))), seg_end: Math.max(0, Math.round(numEval(data.span_m, 0))) }}; }}
+    else {{ mon = {{ type: 'near_field_slice', name, plane: ['xy','xz','yz'].includes(String(data.plane).toLowerCase()) ? String(data.plane).toLowerCase() : 'xz', offset_m: numEval(data.offset_m, 0), span_m: Math.max(0.1, numEval(data.span_m, 2.0)), resolution: Math.max(4, Math.round(numEval(data.resolution, 15))), exposure_limit_w_per_m2: Math.max(0.1, numEval(data.exposure_limit, 10)) }}; }}
     if(editIdx >= 0) currentProject.field_monitors[editIdx] = mon; else currentProject.field_monitors.push(mon);
   }}
   const msgKind = kind;
@@ -2332,6 +2393,23 @@ async function toggleNearField(){{
   lastNearField = await (await fetch('/api/v1/near-field', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify({{ project: currentProject, freq_mhz: currentProject.frequency.start_mhz }}) }})).json();
   logMessage('ok', `Near-field slice ready (${{lastNearField.length}} pts)`);
   draw();
+}}
+async function runMonitors(){{
+  if(!(currentProject.field_monitors || []).length){{ logMessage('warn', 'Add at least one Field Monitor under Boundary Conditions \\ Field Monitors first'); return; }}
+  syncFreq(); logMessage('info', `Evaluating ${{currentProject.field_monitors.length}} field monitor(s)...`);
+  const resp = await fetch('/api/v1/monitors/evaluate', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify({{ project: currentProject, freq_mhz: currentProject.frequency.start_mhz }}) }});
+  if(!resp.ok){{ logMessage('error', `Monitor evaluation failed: ${{await resp.text()}}`); return; }}
+  monitorResults = await resp.json();
+  monitorResults.forEach((entry, idx) => {{
+    if(monitorVisible[idx] === undefined) monitorVisible[idx] = true;
+    const o = entry.output;
+    if(o.kind === 'near_field_slice' || o.kind === 'near_field_box') logMessage('ok', `Monitor '${{o.name}}': max E=${{o.max_e_v_per_m.toFixed(2)}} V/m, max S=${{o.max_power_density_w_per_m2.toFixed(2)}} W/m² (${{o.exceeding_exposure_count}} pts >= limit)`);
+    else if(o.kind === 'near_field_point') logMessage('ok', `Probe '${{o.name}}': |E|=${{o.point.e_mag_v_per_m.toFixed(3)}} V/m, |H|=${{o.point.h_mag_a_per_m.toExponential(2)}} A/m`);
+    else if(o.kind === 'far_field_cut' || o.kind === 'far_field_sphere'){{ lastFarField = o.grid; drawPolar(); logMessage('ok', `Monitor '${{o.name}}': peak gain ${{o.grid.peak_gain_dbi.toFixed(2)}} dBi`); }}
+    else if(o.kind === 'rcs') logMessage('ok', `RCS '${{o.name}}': peak ${{o.peak_rcs_dbsm.toFixed(2)}} dBsm (${{o.angles_deg.length}} angles)`);
+    else if(o.kind === 'current') logMessage('ok', `Current '${{o.name}}': ${{o.segments.length}} segs, max |I|=${{o.max_current_amps.toExponential(3)}} A`);
+  }});
+  renderElementTree(); draw();
 }}
 document.getElementById('z0-label').textContent = String(prefs.z0);
 updateViewportHud();

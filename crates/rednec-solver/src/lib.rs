@@ -9,6 +9,7 @@ pub mod iterative;
 pub mod linalg;
 pub mod loads;
 pub mod mom;
+pub mod monitors;
 pub mod nec4;
 pub mod rwg;
 pub mod sparam;
@@ -40,6 +41,10 @@ pub use mom::{
     averaged_greens_function, build_rooftop_bases, build_rooftop_bases_with_ground,
     reconstruct_segment_currents, solve, solve_free_space, solve_with_options, AssembledRhs,
     FeedpointResult, RooftopBasis, SolveResult, EPS0, ETA0, MU0,
+};
+pub use monitors::{
+    evaluate_all_monitors, evaluate_monitor, export_monitor_csv, CurrentMonitorSample,
+    MonitorOutput,
 };
 pub use nec4::{
     apply_stepped_radius_junction_correction, classify_segment_media, compute_sheath_impedances,

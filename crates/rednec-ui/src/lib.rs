@@ -83,6 +83,10 @@ mod tests {
         assert!(html.contains("data-prim=\"slab\""));
         assert!(html.contains("conductor_assignments"));
         assert!(html.contains("data-prim=\"conductor\""));
+        assert!(html.contains("/api/v1/monitors/evaluate"));
+        assert!(html.contains("rcs_monitor"));
+        assert!(html.contains("current_monitor"));
+        assert!(html.contains("near_field_box"));
         assert!(html.contains("modal-element-editor"));
         assert!(html.contains("modal-excitation-editor"));
         assert!(html.contains("openElementEditor"));

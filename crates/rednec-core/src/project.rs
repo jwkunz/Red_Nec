@@ -302,26 +302,65 @@ impl Port {
     }
 }
 
-/// Field monitor boundary condition for near-field or far-field observation.
+fn default_exposure_limit() -> f64 {
+    10.0
+}
+
+/// Field monitor boundary condition for near-field, far-field, RCS, or current observation.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum FieldMonitor {
+    /// 2D planar near-field E/H/Poynting slice with FCC/ICNIRP exposure threshold.
     NearFieldSlice {
         name: String,
         plane: String,
         offset_m: f64,
         span_m: f64,
         resolution: usize,
+        #[serde(default = "default_exposure_limit")]
+        exposure_limit_w_per_m2: f64,
     },
-    NearFieldPoint {
+    /// 3D volumetric near-field E/H/Poynting box.
+    NearFieldBox {
         name: String,
-        position: [f64; 3],
+        center: [f64; 3],
+        size: [f64; 3],
+        resolution: [usize; 3],
+        #[serde(default = "default_exposure_limit")]
+        exposure_limit_w_per_m2: f64,
     },
+    /// Single 3D point E/H probe.
+    NearFieldPoint { name: String, position: [f64; 3] },
+    /// 1D far-field azimuth or elevation polar cut with polarization decomposition.
     FarFieldCut {
         name: String,
         cut_plane: String,
         fixed_angle_deg: f64,
         step_deg: f64,
+    },
+    /// Full-sphere 3D far-field radiation pattern monitor.
+    FarFieldSphere {
+        name: String,
+        theta_step_deg: f64,
+        phi_step_deg: f64,
+    },
+    /// Bistatic / monostatic Radar Cross Section (RCS) monitor under plane-wave illumination.
+    RcsMonitor {
+        name: String,
+        cut_plane: String,
+        fixed_angle_deg: f64,
+        step_deg: f64,
+        incident_theta_deg: f64,
+        incident_phi_deg: f64,
+    },
+    /// Wire segment current magnitude & phase monitor for a tag/segment range.
+    CurrentMonitor {
+        name: String,
+        tag: u32,
+        #[serde(default)]
+        seg_start: usize,
+        #[serde(default)]
+        seg_end: usize,
     },
 }
 

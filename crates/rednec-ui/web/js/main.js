@@ -2,15 +2,16 @@ import { state, WORKFLOW_SUBTABS, DEFAULT_SOLVE_STAGES, onState, updateSolveLock
 import { initConsole, logMessage } from './console.js';
 import { initViewport, resizeViewport, draw, resetCamera, updateViewportHud } from './viewport3d.js';
 import { drawPolar, drawSmith, renderNetworkParams, exportTouchstoneSnp } from './plots_net.js';
-import { renderSolverStatus, pollSystemMetrics, connectStatusWs, runInspect, runSolve, runSParams, runMonitors, toggleNearField } from './api.js';
-import {
-  closeModals, openModal, toggleSweepModeFields, syncSweepParamBounds,
-  openSweepModal, confirmRunSweep, openOptimizeModal, confirmRunOptimize
-} from './files.js';
+import { renderSolverStatus, runInspect, runSolve, runSParams, runMonitors, toggleNearField } from './api.js';
+import { closeModals, openModal } from './files.js';
 import { initProjectTab, addRecent, triggerFileOpen } from './tabs/project.js';
 import { initModelNecTab, syncNecFromProject } from './tabs/model_nec.js';
 import { initModelVarsTab, renderVariablesPanel } from './tabs/model_vars.js';
 import { initModelEditorTab, renderElementTree, openPrimitiveWizard } from './tabs/model_editor.js';
+import { initSimMeshTab, syncMeshTabUI } from './tabs/sim_mesh.js';
+import { initSimConfigTab, refreshConfigRunSelectors } from './tabs/sim_config.js';
+import { initSimRunTab } from './tabs/sim_run.js';
+import { initSimIoPostTab, refreshBundleSummary, renderPostMonitors } from './tabs/sim_io_post.js';
 
 function resizeVisibleCanvases() {
   resizeViewport();
@@ -57,6 +58,10 @@ export function selectSubtab(wf, subId) {
   const target = document.getElementById('view-' + subId);
   if (target) target.classList.remove('hidden');
   if (subId === 'm-nec-write') syncNecFromProject();
+  if (subId === 's-mesh') syncMeshTabUI();
+  if (subId === 's-config') refreshConfigRunSelectors();
+  if (subId === 's-io') refreshBundleSummary();
+  if (subId === 's-post') renderPostMonitors();
   if (subId === 'v-plots') requestAnimationFrame(() => { drawPolar(); drawSmith(); });
   if (subId === 'v-network') requestAnimationFrame(() => renderNetworkParams());
   if (showViewport) requestAnimationFrame(() => resizeViewport());
@@ -67,14 +72,10 @@ function renderInspector() {
   if (badge) badge.textContent = state.currentProject.name || 'Untitled';
   const pmn = document.getElementById('pm-proj-name');
   if (pmn) pmn.value = state.currentProject.name || 'Untitled';
-  const fi = document.getElementById('freq-input');
-  if (fi) fi.value = state.currentProject.frequency.start_mhz;
-  const si = document.getElementById('step-input');
-  if (si) si.value = state.currentProject.frequency.step_mhz;
-  const ci = document.getElementById('count-input');
-  if (ci) ci.value = state.currentProject.frequency.count;
+  syncMeshTabUI();
   renderVariablesPanel();
   renderElementTree();
+  refreshConfigRunSelectors();
 }
 
 function handleAction(action) {
@@ -83,10 +84,8 @@ function handleAction(action) {
   else if (action === 'redo') redoEdit();
   else if (action === 'inspect') runInspect();
   else if (action === 'solve') runSolve();
-  else if (action === 'open-sweep') openSweepModal();
   else if (action === 'sparams') runSParams();
   else if (action === 'monitors') runMonitors();
-  else if (action === 'open-optimize') openOptimizeModal();
   else if (action === 'reset-camera') resetCamera();
   else if (action === 'export-snp') exportTouchstoneSnp();
 }
@@ -121,11 +120,6 @@ function wireEvents() {
   document.getElementById('net-display-fmt')?.addEventListener('change', renderNetworkParams);
   document.getElementById('net-freq-idx')?.addEventListener('change', renderNetworkParams);
 
-  document.getElementById('sw-mode')?.addEventListener('change', toggleSweepModeFields);
-  document.getElementById('sw-param-name')?.addEventListener('change', syncSweepParamBounds);
-  document.getElementById('btn-confirm-sweep')?.addEventListener('click', confirmRunSweep);
-  document.getElementById('btn-confirm-optimize')?.addEventListener('click', confirmRunOptimize);
-
   window.addEventListener('resize', resizeVisibleCanvases);
 }
 
@@ -138,13 +132,25 @@ onState('projectChanged', () => {
   drawPolar();
   drawSmith();
 });
+onState('variablesChanged', () => refreshConfigRunSelectors());
+onState('freqChanged', () => refreshConfigRunSelectors());
 onState('projectLoaded', proj => addRecent(proj));
 onState('navigate', ({ wf, sub }) => selectWorkflow(wf, sub));
 onState('simCleared', () => {
   renderNetworkParams();
+  refreshBundleSummary();
+  renderPostMonitors();
   renderSolverStatus({ status: 'queued', progress: 0, message: 'Idle', stages: DEFAULT_SOLVE_STAGES, elapsed_secs: 0, eta_secs: null });
 });
-onState('monitorsEvaluated', () => renderElementTree());
+onState('simUpdated', () => {
+  refreshBundleSummary();
+  renderPostMonitors();
+  renderNetworkParams();
+});
+onState('monitorsEvaluated', () => {
+  renderElementTree();
+  renderPostMonitors();
+});
 
 initViewport();
 initConsole(resizeVisibleCanvases);
@@ -152,12 +158,12 @@ initProjectTab();
 initModelNecTab();
 initModelVarsTab();
 initModelEditorTab();
+initSimMeshTab();
+initSimConfigTab();
+initSimRunTab();
+initSimIoPostTab();
 wireEvents();
 updateViewportHud();
-renderSolverStatus({ status: 'queued', progress: 0, message: 'Idle', stages: DEFAULT_SOLVE_STAGES, elapsed_secs: 0, eta_secs: null });
-pollSystemMetrics();
-setInterval(pollSystemMetrics, 1500);
-connectStatusWs();
 renderInspector();
 updateSolveLockout();
 selectWorkflow('model', 'm-editor');

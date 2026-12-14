@@ -83,6 +83,26 @@ pub const WEB_ASSETS: &[(&str, &str, &str)] = &[
         include_str!("../web/js/tabs/model_editor.js"),
     ),
     (
+        "js/tabs/sim_mesh.js",
+        "application/javascript; charset=utf-8",
+        include_str!("../web/js/tabs/sim_mesh.js"),
+    ),
+    (
+        "js/tabs/sim_config.js",
+        "application/javascript; charset=utf-8",
+        include_str!("../web/js/tabs/sim_config.js"),
+    ),
+    (
+        "js/tabs/sim_run.js",
+        "application/javascript; charset=utf-8",
+        include_str!("../web/js/tabs/sim_run.js"),
+    ),
+    (
+        "js/tabs/sim_io_post.js",
+        "application/javascript; charset=utf-8",
+        include_str!("../web/js/tabs/sim_io_post.js"),
+    ),
+    (
         "js/main.js",
         "application/javascript; charset=utf-8",
         include_str!("../web/js/main.js"),

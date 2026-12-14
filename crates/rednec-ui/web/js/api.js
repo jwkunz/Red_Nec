@@ -11,6 +11,11 @@ export function fmtDuration(sec) {
   return `${m}m ${s}s`;
 }
 
+function setCancelBtnState(active) {
+  const btn = document.getElementById('btn-cancel-job');
+  if (btn) btn.disabled = !active;
+}
+
 export function renderSolverStatus(status) {
   const stages = (status.stages && status.stages.length) ? status.stages : DEFAULT_SOLVE_STAGES;
   const pct = Math.round(Math.max(0, Math.min(1, status.progress || 0)) * 100);
@@ -30,6 +35,50 @@ export function renderSolverStatus(status) {
     const isAct = st.status === 'running';
     seg.innerHTML = `<div class="stage-track"><div class="stage-fill ${isDone ? 'done' : ''}" style="width:${p}%"></div></div><div class="stage-lbl ${isAct ? 'active' : ''}"><span>${st.label}</span><span>${p}%</span></div>`;
     bar.appendChild(seg);
+  });
+}
+
+export function renderSolveReadouts() {
+  const setT = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
+  const r = state.lastSolve;
+  if (r) {
+    const z = cx((r.feedpoints && r.feedpoints[0] && r.feedpoints[0].impedance) || [0, 0]);
+    const z0 = state.prefs.z0 || 50;
+    setT('res-z', `${z.re.toFixed(2)} ${z.im >= 0 ? '+' : '-'} j${Math.abs(z.im).toFixed(2)} Ω`);
+    const denom = (z.re + z0) ** 2 + z.im ** 2 || 1e-12;
+    const gr = ((z.re - z0) * (z.re + z0) + z.im * z.im) / denom;
+    const gi = (2 * z0 * z.im) / denom;
+    const g = Math.min(0.9999, Math.hypot(gr, gi));
+    setT('res-swr', ((1 + g) / (1 - g)).toFixed(2));
+    if (typeof r.input_power_watts === 'number') setT('res-pin', `${r.input_power_watts.toExponential(2)} W`);
+    setT('res-backend', `${r.backend} / ${r.precision}`);
+    setT('res-res', r.linear_residual.toExponential(2));
+  }
+  if (state.lastFarField) {
+    const ff = state.lastFarField;
+    setT('res-gain', `${ff.peak_gain_dbi.toFixed(2)} dBi`);
+    setT('res-peak-dir', `${ff.peak_theta_deg.toFixed(0)}°, ${ff.peak_phi_deg.toFixed(0)}°`);
+    setT('res-eff', `${(ff.radiation_efficiency * 100).toFixed(1)}%`);
+    setT('res-prad', `${ff.radiated_power_watts.toExponential(2)} W`);
+  }
+}
+
+export function populateSParamFreqSelect() {
+  const fSel = document.getElementById('net-freq-idx');
+  if (!fSel) return;
+  fSel.innerHTML = '';
+  if (!state.lastSParams || !state.lastSParams.points || !state.lastSParams.points.length) {
+    const o = document.createElement('option');
+    o.value = '0';
+    o.textContent = '-- MHz';
+    fSel.appendChild(o);
+    return;
+  }
+  state.lastSParams.points.forEach((pt, idx) => {
+    const o = document.createElement('option');
+    o.value = String(idx);
+    o.textContent = `${pt.frequency_mhz.toFixed(2)} MHz`;
+    fSel.appendChild(o);
   });
 }
 
@@ -68,25 +117,47 @@ export function connectStatusWs() {
   } catch { }
 }
 
-export async function pollJob(job_id) {
-  for (let k = 0; k < 200; k++) {
-    const jr = await (await fetch('/api/v1/jobs/' + job_id)).json();
-    renderSolverStatus(jr);
-    if (jr.status === 'completed' || jr.status === 'failed' || jr.status === 'cancelled') return jr;
-    await new Promise(r => setTimeout(r, 30));
+export async function cancelActiveJob() {
+  if (!state.activeJobId) return;
+  const id = state.activeJobId;
+  try {
+    const resp = await fetch(`/api/v1/jobs/${id}/cancel`, { method: 'POST' });
+    if (resp.ok) logMessage('warn', `Cancellation requested for job ${id.slice(0, 8)}`);
+  } catch (err) {
+    logMessage('error', `Cancel failed: ${err.message}`);
   }
-  return null;
+}
+
+export async function pollJob(job_id) {
+  state.activeJobId = job_id;
+  setCancelBtnState(true);
+  try {
+    for (let k = 0; k < 200; k++) {
+      const jr = await (await fetch('/api/v1/jobs/' + job_id)).json();
+      renderSolverStatus(jr);
+      if (jr.status === 'completed' || jr.status === 'failed' || jr.status === 'cancelled') return jr;
+      await new Promise(r => setTimeout(r, 30));
+    }
+    return null;
+  } finally {
+    if (state.activeJobId === job_id) state.activeJobId = null;
+    setCancelBtnState(false);
+  }
 }
 
 export async function runInspect() {
   syncFreq();
   logMessage('info', 'Inspecting geometry rules...');
+  const setT = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
   try {
     const resp = await fetch('/api/v1/lint', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(state.currentProject) });
     if (!resp.ok) throw new Error(await resp.text());
     const lint = await resp.json();
     const errs = lint.diagnostics.filter(d => d.severity === 'error').length;
     const warns = lint.diagnostics.filter(d => d.severity === 'warning').length;
+    setT('mesh-seg-count', String(lint.segment_count));
+    setT('mesh-wl', `${lint.wavelength_m.toFixed(4)} m`);
+    setT('mesh-diag-count', `${errs} err, ${warns} warn`);
     if (!lint.diagnostics.length || (errs === 0 && warns === 0)) {
       state.inspectPassed = true;
       updateSolveLockout();
@@ -125,26 +196,16 @@ export async function runSolve() {
   if (jr && jr.status === 'completed') {
     const r = jr.output.result;
     state.lastSolve = r;
-    const z = cx(r.feedpoints[0].impedance);
     state.lastFarField = jr.output.far_field;
-    const z0 = state.prefs.z0 || 50;
-    document.getElementById('res-z').textContent = `${z.re.toFixed(2)} ${z.im >= 0 ? '+' : '-'} j${Math.abs(z.im).toFixed(2)} Ω`;
-    const gr = ((z.re - z0) * (z.re + z0) + z.im * z.im) / ((z.re + z0) ** 2 + z.im ** 2);
-    const gi = (2 * z0 * z.im) / ((z.re + z0) ** 2 + z.im ** 2);
-    const g = Math.min(0.9999, Math.hypot(gr, gi));
-    const swr = ((1 + g) / (1 - g)).toFixed(2);
-    document.getElementById('res-swr').textContent = swr;
-    document.getElementById('res-backend').textContent = `${r.backend} / ${r.precision}`;
-    document.getElementById('res-res').textContent = r.linear_residual.toExponential(2);
-    if (state.lastFarField) {
-      document.getElementById('res-gain').textContent = `${state.lastFarField.peak_gain_dbi.toFixed(2)} dBi`;
-      document.getElementById('res-peak-dir').textContent = `${state.lastFarField.peak_theta_deg.toFixed(0)}°, ${state.lastFarField.peak_phi_deg.toFixed(0)}°`;
-      document.getElementById('res-eff').textContent = `${(state.lastFarField.radiation_efficiency * 100).toFixed(1)}%`;
-      document.getElementById('res-prad').textContent = `${state.lastFarField.radiated_power_watts.toExponential(2)} W`;
-    }
+    renderSolveReadouts();
+    const z = cx((r.feedpoints && r.feedpoints[0] && r.feedpoints[0].impedance) || [0, 0]);
+    const swr = document.getElementById('res-swr')?.textContent || '--';
     logMessage('ok', `Solve complete: Z=${z.re.toFixed(1)}${z.im >= 0 ? '+' : '-'}j${Math.abs(z.im).toFixed(1)} Ω, SWR ${swr}`);
+    emitState('simUpdated');
     draw();
     drawPolar();
+  } else if (jr && jr.status === 'cancelled') {
+    logMessage('warn', 'Solve cancelled');
   } else if (jr && jr.status === 'failed') {
     logMessage('error', `Solve failed: ${jr.error || 'unknown error'}`);
   }
@@ -167,8 +228,11 @@ export async function runSweep(z0Override) {
   const jr = await pollJob(job_id);
   if (jr && jr.status === 'completed') {
     state.lastSweep = jr.output.result;
+    emitState('simUpdated');
     drawSmith();
     logMessage('ok', `Sweep complete (${state.lastSweep.points.length} pts)`);
+  } else if (jr && jr.status === 'cancelled') {
+    logMessage('warn', 'Sweep cancelled');
   } else if (jr && jr.status === 'failed') {
     logMessage('error', `Sweep failed: ${jr.error || 'unknown error'}`);
   }
@@ -189,9 +253,12 @@ export async function runParameterSweep(paramName, start, end, count, z0Override
   const jr = await pollJob(job_id);
   if (jr && jr.status === 'completed') {
     state.lastSweep = jr.output.result;
+    emitState('simUpdated');
     drawSmith();
     const best = state.lastSweep.points.reduce((a, b) => a.swr < b.swr ? a : b);
     logMessage('ok', `Parameter sweep complete (${state.lastSweep.points.length} pts, min SWR ${best.swr.toFixed(2)} at ${paramName}=${best.param_value.toFixed(4)})`);
+  } else if (jr && jr.status === 'cancelled') {
+    logMessage('warn', 'Parameter sweep cancelled');
   } else if (jr && jr.status === 'failed') {
     logMessage('error', `Parameter sweep failed: ${jr.error || 'unknown error'}`);
   }
@@ -217,14 +284,17 @@ export async function runSParams() {
     state.lastTouchstone = jr.output.touchstone;
     state.selectedNetCell = [0, 0];
     const n = res.n_ports;
-    const fSel = document.getElementById('net-freq-idx');
-    if (fSel) {
-      fSel.innerHTML = '';
-      res.points.forEach((pt, idx) => { const o = document.createElement('option'); o.value = String(idx); o.textContent = `${pt.frequency_mhz.toFixed(2)} MHz`; fSel.appendChild(o); });
-    }
+    populateSParamFreqSelect();
     renderNetworkParams();
     if (res.points.length) {
-      state.lastSweep = { z0_ohm: res.z0_ohms[0] || 50, points: res.points.map(p => ({ frequency_mhz: p.frequency_mhz, gamma: p.s_matrix[0] })) };
+      state.lastSweep = {
+        z0_ohm: res.z0_ohms[0] || 50,
+        points: res.points.map(p => {
+          const s = cx(p.s_matrix[0]);
+          const m = Math.min(0.9999, Math.hypot(s.re, s.im));
+          return { frequency_mhz: p.frequency_mhz, gamma: p.s_matrix[0], swr: (1 + m) / (1 - m) };
+        })
+      };
       drawSmith();
       const s11 = cx(res.points[0].s_matrix[0]);
       const s11Db = (20 * Math.log10(Math.max(1e-9, Math.hypot(s11.re, s11.im)))).toFixed(2);
@@ -232,6 +302,9 @@ export async function runSParams() {
       if (n >= 2) { const s21 = cx(res.points[0].s_matrix[n]); const s21Db = (20 * Math.log10(Math.max(1e-9, Math.hypot(s21.re, s21.im)))).toFixed(2); msg += `, S21=${s21Db} dB`; }
       logMessage('ok', msg);
     }
+    emitState('simUpdated');
+  } else if (jr && jr.status === 'cancelled') {
+    logMessage('warn', 'S-parameter extraction cancelled');
   } else if (jr && jr.status === 'failed') {
     logMessage('error', `S-parameter extraction failed: ${jr.error || 'unknown error'}`);
   }
@@ -255,6 +328,8 @@ export async function runOptimize(configOverride) {
     emitState('projectChanged');
     const summary = Object.entries(res.best_params).map(([k, v]) => `${k}=${Number(v).toFixed(4)}`).join(', ');
     logMessage('ok', `Optimized ${summary} (SWR ${res.best_swr.toFixed(2)})`);
+  } else if (jr && jr.status === 'cancelled') {
+    logMessage('warn', 'Optimization cancelled');
   } else if (jr && jr.status === 'failed') {
     logMessage('error', `Optimize failed: ${jr.error || 'unknown error'}`);
   }
@@ -281,10 +356,11 @@ export async function runMonitors() {
     const o = entry.output;
     if (o.kind === 'near_field_slice' || o.kind === 'near_field_box') logMessage('ok', `Monitor '${o.name}': max E=${o.max_e_v_per_m.toFixed(2)} V/m, max S=${o.max_power_density_w_per_m2.toFixed(2)} W/m² (${o.exceeding_exposure_count} pts >= limit)`);
     else if (o.kind === 'near_field_point') logMessage('ok', `Probe '${o.name}': |E|=${o.point.e_mag_v_per_m.toFixed(3)} V/m, |H|=${o.point.h_mag_a_per_m.toExponential(2)} A/m`);
-    else if (o.kind === 'far_field_cut' || o.kind === 'far_field_sphere') { state.lastFarField = o.grid; drawPolar(); logMessage('ok', `Monitor '${o.name}': peak gain ${o.grid.peak_gain_dbi.toFixed(2)} dBi`); }
+    else if (o.kind === 'far_field_cut' || o.kind === 'far_field_sphere') { state.lastFarField = o.grid; renderSolveReadouts(); drawPolar(); logMessage('ok', `Monitor '${o.name}': peak gain ${o.grid.peak_gain_dbi.toFixed(2)} dBi`); }
     else if (o.kind === 'rcs') logMessage('ok', `RCS '${o.name}': peak ${o.peak_rcs_dbsm.toFixed(2)} dBsm (${o.angles_deg.length} angles)`);
     else if (o.kind === 'current') logMessage('ok', `Current '${o.name}': ${o.segments.length} segs, max |I|=${o.max_current_amps.toExponential(3)} A`);
   });
   emitState('monitorsEvaluated');
+  emitState('simUpdated');
   draw();
 }

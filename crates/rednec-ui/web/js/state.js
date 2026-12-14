@@ -104,6 +104,7 @@ export const state = {
   lastSolve: null,
   lastNearField: null,
   currentProjectId: null,
+  activeJobId: null,
   inspectPassed: false,
   editingElementIdx: -1,
   editingExcitationIdx: -1,
@@ -189,6 +190,8 @@ export function updateSolveLockout() {
       el.title = tip;
     }
   });
+  const ms = document.getElementById('mesh-inspect-status');
+  if (ms) ms.textContent = locked ? 'Locked (Run Inspect)' : 'Passed (Unlocked)';
 }
 
 export function invalidateInspect() {
@@ -244,7 +247,7 @@ export function clearSimulationData() {
   updateSolveLockout();
   const nf = document.getElementById('toggle-nf');
   if (nf) nf.checked = false;
-  ['res-z', 'res-swr', 'res-backend', 'res-res', 'res-gain', 'res-peak-dir', 'res-eff', 'res-prad'].forEach(id => {
+  ['res-z', 'res-swr', 'res-pin', 'res-backend', 'res-res', 'res-gain', 'res-peak-dir', 'res-eff', 'res-prad', 'mesh-seg-count', 'mesh-wl', 'mesh-diag-count'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.textContent = '--';
   });

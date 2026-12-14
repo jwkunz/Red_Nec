@@ -14,6 +14,7 @@
 <body>
 <input id="file-open-input" type="file" accept=".json,.nec" style="display:none"/>
 <input id="mesh-open-input" type="file" accept=".stl,.obj" style="display:none"/>
+<input id="bundle-open-input" type="file" accept=".json" style="display:none"/>
 
 <div class="app-shell" id="app-shell">
   <!-- Top-Level Workflow Tab Ribbon -->
@@ -221,23 +222,80 @@
 
       <!-- Simulate -> Meshing Generation -->
       <div class="sub-view hidden" id="view-s-mesh">
-        <div class="card" id="pane-freq" style="max-width:540px">
-          <div class="panel-title"><span>Project Frequency (MHz)</span></div>
-          <div class="row">
-            <div style="flex:1"><label class="field-label">Start (MHz)</label><input id="freq-input" type="number" step="0.1" value="300.0"/></div>
-            <div style="flex:1"><label class="field-label">Step (MHz)</label><input id="step-input" type="number" step="0.1" value="5.0"/></div>
-            <div style="flex:1"><label class="field-label">Count</label><input id="count-input" type="number" min="1" value="5"/></div>
+        <div class="card-grid">
+          <div class="card" id="pane-freq">
+            <div class="panel-title"><span>Project Frequency (MHz)</span></div>
+            <div class="row">
+              <div style="flex:1"><label class="field-label">Start (MHz)</label><input id="freq-input" type="number" step="0.1" value="300.0"/></div>
+              <div style="flex:1"><label class="field-label">Step (MHz)</label><input id="step-input" type="number" step="0.1" value="5.0"/></div>
+              <div style="flex:1"><label class="field-label">Count</label><input id="count-input" type="number" min="1" value="5"/></div>
+            </div>
+            <label class="field-label">Ground Model</label>
+            <select id="mesh-ground-type" style="width:100%">
+              <option value="free_space">Free Space</option>
+              <option value="perfect">Perfect Electric Conductor (PEC)</option>
+              <option value="sommerfeld_norton">Sommerfeld-Norton Real Earth</option>
+              <option value="reflection_coefficient">Fresnel Reflection Coefficient</option>
+            </select>
+            <div class="row" id="mesh-ground-params" style="margin-top:6px;display:none">
+              <div style="flex:1"><label class="field-label">&epsilon;r</label><input id="mesh-eps-r" type="number" step="0.5" value="13.0"/></div>
+              <div style="flex:1"><label class="field-label">&sigma; (S/m)</label><input id="mesh-sigma" type="number" step="0.001" value="0.005"/></div>
+            </div>
+            <label style="display:flex;align-items:center;gap:6px;margin-top:8px;font-size:12px"><input id="mesh-ek" type="checkbox"/> Use Extended Thin-Wire Kernel (EK)</label>
+          </div>
+          <div class="card">
+            <div class="panel-title"><span>Mesh Inspection &amp; Lock-Out Gate</span><button class="primary" data-action="inspect">Run Inspect</button></div>
+            <div class="metric"><span>Inspection Status</span><strong id="mesh-inspect-status">Locked (Run Inspect)</strong></div>
+            <div class="metric"><span>Compiled Segments</span><strong id="mesh-seg-count">--</strong></div>
+            <div class="metric"><span>Wavelength (&lambda;)</span><strong id="mesh-wl">--</strong></div>
+            <div class="metric"><span>Diagnostics</span><strong id="mesh-diag-count">--</strong></div>
           </div>
         </div>
       </div>
 
       <!-- Simulate -> Configure Runs -->
       <div class="sub-view hidden" id="view-s-config">
-        <div class="card" style="max-width:560px">
-          <div class="panel-title"><span>Run Configurations</span></div>
-          <div class="row">
-            <button id="btn-sweep" data-action="open-sweep" disabled>Configure Sweep...</button>
-            <button data-action="open-optimize">Configure Optimizer...</button>
+        <div class="card-grid">
+          <div class="card">
+            <div class="panel-title"><span>Sweep Configuration</span><button id="btn-sweep" class="primary" disabled>Run Sweep</button></div>
+            <label class="field-label">Sweep Mode</label>
+            <select id="sw-mode" style="width:100%">
+              <option value="frequency">Frequency Sweep (MHz)</option>
+              <option value="parameter">Unlocked Parameter Sweep</option>
+            </select>
+            <div id="sw-freq-fields">
+              <div class="row">
+                <div style="flex:1"><label class="field-label">Start (MHz)</label><input id="sw-start" type="number" step="0.1" value="300"/></div>
+                <div style="flex:1"><label class="field-label">Step (MHz)</label><input id="sw-step" type="number" step="0.1" value="5"/></div>
+              </div>
+            </div>
+            <div id="sw-param-fields" style="display:none">
+              <label class="field-label">Unlocked Parameter</label>
+              <select id="sw-param-name" style="width:100%"></select>
+              <div class="row">
+                <div style="flex:1"><label class="field-label">Start</label><input id="sw-pstart" type="number" step="0.001"/></div>
+                <div style="flex:1"><label class="field-label">End</label><input id="sw-pend" type="number" step="0.001"/></div>
+              </div>
+            </div>
+            <div class="row">
+              <div style="flex:1"><label class="field-label">Points</label><input id="sw-count" type="number" min="2" max="500" value="5"/></div>
+              <div style="flex:1"><label class="field-label">Z0 (&Omega;)</label><input id="sw-z0" type="number" step="1" value="50"/></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="panel-title"><span>Antenna Optimizer (Unlocked Parameters)</span><button class="primary" id="btn-confirm-optimize">Run Optimizer</button></div>
+            <label class="field-label">Algorithm</label>
+            <select id="opt-alg" style="width:100%">
+              <option value="nelder_mead">Nelder-Mead Simplex (Local)</option>
+              <option value="differential_evolution">Differential Evolution (Global)</option>
+              <option value="pso">Particle Swarm Optimization (PSO)</option>
+            </select>
+            <label class="field-label">Unlocked Parameters</label>
+            <div id="opt-unlocked-list" style="max-height:130px;overflow-y:auto;background:var(--bg-primary);border:1px solid var(--border-umber);border-radius:6px;padding:6px;font-size:12px;"></div>
+            <div class="row">
+              <div style="flex:1"><label class="field-label">Iterations</label><input id="opt-iters" type="number" value="15" min="1" max="500"/></div>
+              <div style="flex:1"><label class="field-label">Population</label><input id="opt-pop" type="number" value="8" min="4" max="128"/></div>
+            </div>
           </div>
         </div>
       </div>
@@ -245,10 +303,11 @@
       <!-- Simulate -> Run and Monitor -->
       <div class="sub-view hidden" id="view-s-run">
         <div class="card">
-          <div class="panel-title"><span>Execution Controls</span></div>
-          <div class="row">
+          <div class="panel-title"><span>Execution Controls</span><button id="btn-cancel-job" disabled>Cancel Job</button></div>
+          <div class="row" style="flex-wrap:wrap">
             <button data-action="inspect">1. Inspect Mesh</button>
             <button class="primary" id="btn-run-solve" data-action="solve" disabled>2. Run Solve</button>
+            <button id="btn-run-sweep" disabled>Run Frequency Sweep</button>
             <button id="btn-run-sparams" data-action="sparams" disabled>Extract S-Parameters</button>
             <button id="btn-run-monitors" data-action="monitors" disabled>Evaluate Field Monitors</button>
           </div>
@@ -286,12 +345,33 @@
 
       <!-- Simulate -> Load / Save -->
       <div class="sub-view hidden" id="view-s-io">
-        <div class="card"><div class="panel-title"><span>Simulation Result Bundles</span></div><p style="font-size:12px;color:var(--text-secondary);margin:0">Portable result bundle Save/Load is scheduled for the Simulate tab phase.</p></div>
+        <div class="card" style="max-width:600px">
+          <div class="panel-title"><span>Simulation Result Bundles</span></div>
+          <p style="font-size:12px;color:var(--text-secondary);margin-top:0">Save or restore the full simulation state (project, solve currents, far-field grid, sweeps, S-parameters, Touchstone, and evaluated monitors) as a portable JSON bundle.</p>
+          <div class="row">
+            <button class="primary" id="btn-bundle-save" style="flex:1">Save Results Bundle (.json)</button>
+            <button id="btn-bundle-load" style="flex:1">Load Results Bundle (.json)</button>
+          </div>
+          <div class="metric"><span>Single Solve</span><strong id="io-has-solve">None</strong></div>
+          <div class="metric"><span>Frequency / Param Sweep</span><strong id="io-has-sweep">None</strong></div>
+          <div class="metric"><span>S-Parameter Matrix</span><strong id="io-has-sparams">None</strong></div>
+          <div class="metric"><span>Evaluated Monitors</span><strong id="io-has-monitors">0</strong></div>
+        </div>
       </div>
 
       <!-- Simulate -> Post Processing -->
       <div class="sub-view hidden" id="view-s-post">
-        <div class="card"><div class="panel-title"><span>Post Processing &amp; Exports</span></div><p style="font-size:12px;color:var(--text-secondary);margin:0">Post-processing exports are scheduled for the Simulate tab phase.</p></div>
+        <div class="card-grid">
+          <div class="card">
+            <div class="panel-title"><span>Field Monitors &amp; Exports</span><button data-action="monitors">Evaluate All</button></div>
+            <div id="post-monitor-list"><div class="tree-empty">No monitors evaluated yet</div></div>
+          </div>
+          <div class="card">
+            <div class="panel-title"><span>Engineering Exports</span></div>
+            <div class="row"><button style="flex:1" id="btn-post-snp">Export Touchstone (.sNp)</button></div>
+            <div class="row"><button style="flex:1" id="btn-post-sweep-csv">Export Sweep CSV</button><button style="flex:1" id="btn-post-ff-csv">Export Far-Field CSV</button></div>
+          </div>
+        </div>
       </div>
 
       <!-- Visualize -> Calculations -->
@@ -301,6 +381,7 @@
             <div class="panel-title"><span>Feedpoint Analysis</span></div>
             <div class="metric"><span>Impedance Z</span><strong id="res-z">--</strong></div>
             <div class="metric"><span>SWR (<span id="z0-label">50</span> &Omega;)</span><strong id="res-swr">--</strong></div>
+            <div class="metric"><span>Input Power</span><strong id="res-pin">--</strong></div>
             <div class="metric"><span>Backend / Prec</span><strong id="res-backend">--</strong></div>
             <div class="metric"><span>Residual</span><strong id="res-res">--</strong></div>
           </div>
@@ -374,63 +455,6 @@
     <div class="modal-actions">
       <button data-close-modals>Cancel</button>
       <button class="primary" id="btn-confirm-save-as">Save</button>
-    </div>
-  </div>
-</div>
-
-<!-- Sweep Modal (migrated inline to Simulate -> Configure Runs in v0.35.0) -->
-<div class="modal-backdrop" id="modal-sweep">
-  <div class="modal">
-    <h2>Sweep Configuration</h2>
-    <label>Sweep Mode</label>
-    <select id="sw-mode" style="width:100%">
-      <option value="frequency">Frequency Sweep (MHz)</option>
-      <option value="parameter">Unlocked Parameter Sweep</option>
-    </select>
-    <div id="sw-freq-fields">
-      <label>Start Frequency (MHz)</label>
-      <input id="sw-start" type="number" step="0.1" style="width:100%"/>
-      <label>Step (MHz or Multiplier)</label>
-      <input id="sw-step" type="number" step="0.1" style="width:100%"/>
-    </div>
-    <div id="sw-param-fields" style="display:none">
-      <label>Unlocked Parameter</label>
-      <select id="sw-param-name" style="width:100%"></select>
-      <div class="row">
-        <div style="flex:1"><label>Start</label><input id="sw-pstart" type="number" step="0.001"/></div>
-        <div style="flex:1"><label>End</label><input id="sw-pend" type="number" step="0.001"/></div>
-      </div>
-    </div>
-    <label>Point Count</label>
-    <input id="sw-count" type="number" min="2" max="500" style="width:100%"/>
-    <label>Reference Impedance Z0 (&Omega;)</label>
-    <input id="sw-z0" type="number" step="1" value="50" style="width:100%"/>
-    <div class="modal-actions">
-      <button data-close-modals>Cancel</button>
-      <button class="primary" id="btn-confirm-sweep">Run Sweep</button>
-    </div>
-  </div>
-</div>
-
-<!-- Optimize Modal (migrated inline to Simulate -> Configure Runs in v0.35.0) -->
-<div class="modal-backdrop" id="modal-optimize">
-  <div class="modal">
-    <h2>Antenna Optimizer (Unlocked Parameters)</h2>
-    <label>Algorithm</label>
-    <select id="opt-alg" style="width:100%">
-      <option value="nelder_mead">Nelder-Mead Simplex (Local)</option>
-      <option value="differential_evolution">Differential Evolution (Global)</option>
-      <option value="pso">Particle Swarm Optimization (PSO)</option>
-    </select>
-    <label>Unlocked Parameters to Optimize</label>
-    <div id="opt-unlocked-list" style="max-height:130px;overflow-y:auto;background:var(--bg-primary);border:1px solid var(--border-umber);border-radius:6px;padding:6px;font-size:12px;"></div>
-    <div class="row">
-      <div style="flex:1"><label>Max Iterations</label><input id="opt-iters" type="number" value="15" min="1" max="500"/></div>
-      <div style="flex:1"><label>Population</label><input id="opt-pop" type="number" value="8" min="4" max="128"/></div>
-    </div>
-    <div class="modal-actions">
-      <button data-close-modals>Cancel</button>
-      <button class="primary" id="btn-confirm-optimize">Run Optimizer</button>
     </div>
   </div>
 </div>

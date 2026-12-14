@@ -1,7 +1,14 @@
-.msg-log { background: var(--bg-primary); border: 1px solid var(--border-umber); border-radius: 6px; padding: 6px 8px; height: 150px; overflow-y: auto; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 11px; line-height: 1.45; }
-.msg-entry { padding: 2px 0; border-bottom: 1px solid rgba(59,39,30,0.35); color: var(--text-secondary); word-break: break-word; }
-.msg-entry:last-child { border-bottom: none; }
-.msg-ts { color: var(--text-muted); margin-right: 6px; }
+/* Persistent Bottom System Console */
+.console-panel { background: #0d0b0b; border-top: 1px solid var(--border-bronze); display: flex; flex-direction: column; min-height: 0; }
+.console-head { height: 28px; background: #141010; border-bottom: 1px solid var(--border-umber); display: flex; align-items: center; justify-content: space-between; padding: 0 12px; font-size: 11px; user-select: none; flex-shrink: 0; }
+.console-title { text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-secondary); font-weight: 700; display: flex; align-items: center; gap: 8px; }
+.console-dot { width: 7px; height: 7px; border-radius: 50%; background: #4ade80; display: inline-block; }
+.console-controls { display: flex; gap: 6px; align-items: center; }
+.console-controls button { padding: 2px 7px; font-size: 10px; }
+.msg-log { flex: 1; padding: 6px 12px; overflow-y: auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; line-height: 1.45; }
+.app-shell.console-collapsed .msg-log { display: none; }
+.msg-entry { padding: 1px 0; color: var(--text-secondary); word-break: break-word; }
+.msg-ts { color: var(--text-muted); margin-right: 8px; }
 .msg-lvl-info { color: var(--text-primary); }
 .msg-lvl-warn { color: #d89140; }
 .msg-lvl-error { color: #ef4444; font-weight: 600; }

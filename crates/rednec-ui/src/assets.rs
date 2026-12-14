@@ -73,6 +73,11 @@ pub const WEB_ASSETS: &[(&str, &str, &str)] = &[
         include_str!("../web/js/editor_tree.js"),
     ),
     (
+        "js/tabs/project.js",
+        "application/javascript; charset=utf-8",
+        include_str!("../web/js/tabs/project.js"),
+    ),
+    (
         "js/main.js",
         "application/javascript; charset=utf-8",
         include_str!("../web/js/main.js"),

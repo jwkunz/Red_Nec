@@ -1,3 +1,11 @@
+let onCollapseResize = null;
+
+export function initConsole(resizeCb) {
+  onCollapseResize = resizeCb || null;
+  document.getElementById('btn-clear-messages')?.addEventListener('click', clearMessages);
+  document.getElementById('btn-console-toggle')?.addEventListener('click', toggleConsoleCollapse);
+}
+
 export function logMessage(level, text) {
   const log = document.getElementById('messages-log');
   if (log) {
@@ -15,6 +23,15 @@ export function logMessage(level, text) {
 export function clearMessages() {
   const log = document.getElementById('messages-log');
   if (log) log.innerHTML = '';
+}
+
+export function toggleConsoleCollapse() {
+  const sh = document.getElementById('app-shell');
+  if (!sh) return;
+  const collapsed = sh.classList.toggle('console-collapsed');
+  const btn = document.getElementById('btn-console-toggle');
+  if (btn) btn.textContent = collapsed ? 'Expand' : 'Minimize';
+  if (onCollapseResize) requestAnimationFrame(onCollapseResize);
 }
 
 export function downloadBlob(filename, content, mime) {

@@ -67,7 +67,36 @@ function loadStoredPrefs() {
   }
 }
 
+export const WORKFLOW_SUBTABS = {
+  project: [
+    { id: 'p-files', label: 'Files & Templates' },
+    { id: 'p-prefs', label: 'Preferences' },
+    { id: 'p-help', label: 'Help & Legal' }
+  ],
+  model: [
+    { id: 'm-nec-write', label: 'NEC Write' },
+    { id: 'm-io', label: 'NEC Import/Export' },
+    { id: 'm-variables', label: 'Variables' },
+    { id: 'm-editor', label: 'Interactive Editor' }
+  ],
+  simulate: [
+    { id: 's-mesh', label: 'Meshing Generation' },
+    { id: 's-config', label: 'Configure Runs' },
+    { id: 's-run', label: 'Run and Monitor' },
+    { id: 's-io', label: 'Load / Save' },
+    { id: 's-post', label: 'Post Processing' }
+  ],
+  visualize: [
+    { id: 'v-calc', label: 'Calculations' },
+    { id: 'v-plots', label: '2D Line Plots' },
+    { id: 'v-3d', label: '3D Field Plots' },
+    { id: 'v-network', label: 'Network Analysis' }
+  ]
+};
+
 export const state = {
+  activeWorkflow: 'model',
+  activeSubtab: { project: 'p-files', model: 'm-editor', simulate: 's-mesh', visualize: 'v-calc' },
   undoStack: [],
   redoStack: [],
   lastFarField: null,
@@ -153,7 +182,7 @@ export function getUnlockedParameters() {
 export function updateSolveLockout() {
   const locked = !state.inspectPassed;
   const tip = locked ? 'Run Inspect with 0 warnings and 0 errors to unlock Solve' : '';
-  ['btn-solve', 'btn-sweep', 'btn-sparams', 'btn-extract-sparams', 'menu-solve', 'menu-sweep', 'menu-sparams', 'menu-monitors'].forEach(id => {
+  ['btn-solve', 'btn-sweep', 'btn-sparams', 'btn-extract-sparams', 'btn-run-solve', 'btn-run-sweep', 'btn-run-sparams', 'btn-run-monitors'].forEach(id => {
     const el = document.getElementById(id);
     if (el) {
       el.disabled = locked;

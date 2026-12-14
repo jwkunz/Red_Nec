@@ -28,6 +28,10 @@ export function initViewport() {
     dist = Math.max(0.3, Math.min(20, dist * (1 + e.deltaY * 0.001)));
     draw();
   }, { passive: false });
+  const pane = document.getElementById('pane-viewport');
+  if (pane && typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(() => resizeViewport()).observe(pane);
+  }
 }
 
 export function updateViewportHud() {
@@ -46,11 +50,12 @@ export function resetCamera() {
 }
 
 export function resizeViewport() {
-  if (!canvas || !state.paneVisibility.viewport) return;
+  if (!canvas) return;
   const pane = document.getElementById('pane-viewport');
   if (pane && (pane.classList.contains('pane-hidden') || pane.classList.contains('hidden'))) return;
-  canvas.width = canvas.clientWidth || 640;
-  canvas.height = canvas.clientHeight || 420;
+  if (!canvas.clientWidth || !canvas.clientHeight) return;
+  canvas.width = canvas.clientWidth;
+  canvas.height = canvas.clientHeight;
   draw();
 }
 
@@ -145,7 +150,7 @@ export function drawWizardGhost(env, segs) {
 }
 
 export function draw() {
-  if (!canvas || !ctx || !state.paneVisibility.viewport) return;
+  if (!canvas || !ctx) return;
   const pane = document.getElementById('pane-viewport');
   if (pane && (pane.classList.contains('pane-hidden') || pane.classList.contains('hidden'))) return;
   ctx.fillStyle = '#0a0909';

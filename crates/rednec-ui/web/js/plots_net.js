@@ -2,9 +2,8 @@ import { state, cx } from './state.js';
 import { logMessage, downloadBlob } from './console.js';
 
 export function drawPolar() {
-  if (!state.paneVisibility.plots) return;
   const c = document.getElementById('polar-canvas');
-  if (!c) return;
+  if (!c || !c.clientWidth) return;
   c.width = c.clientWidth || 300;
   c.height = c.clientHeight || 170;
   const g = c.getContext('2d');
@@ -33,9 +32,8 @@ export function drawPolar() {
 }
 
 export function drawSmith() {
-  if (!state.paneVisibility.plots) return;
   const c = document.getElementById('smith-canvas');
-  if (!c) return;
+  if (!c || !c.clientWidth) return;
   c.width = c.clientWidth || 300;
   c.height = c.clientHeight || 170;
   const g = c.getContext('2d');
@@ -87,7 +85,7 @@ export function selectNetCell(r, c) {
 
 export function drawSParamChart() {
   const c = document.getElementById('sparam-canvas');
-  if (!c || !state.paneVisibility.networkParams) return;
+  if (!c || !c.clientWidth) return;
   c.width = c.clientWidth || 300;
   c.height = c.clientHeight || 130;
   const g = c.getContext('2d');

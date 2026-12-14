@@ -13,6 +13,7 @@
 </head>
 <body>
 <input id="file-open-input" type="file" accept=".json,.nec" style="display:none"/>
+<input id="mesh-open-input" type="file" accept=".stl,.obj" style="display:none"/>
 
 <div class="app-shell" id="app-shell">
   <!-- Top-Level Workflow Tab Ribbon -->
@@ -52,18 +53,25 @@
     <aside class="left-pane" id="left-pane">
       <!-- Model -> NEC Write -->
       <section class="sub-view hidden" id="view-m-nec-write">
-        <div class="panel-title"><span>NEC Write</span></div>
-        <div class="card">
-          <p style="font-size:12px;color:var(--text-secondary);margin:0">Live NEC card deck editor is scheduled for the Model tab phase.</p>
+        <div class="panel-title"><span>NEC Write (Live Card Deck)</span><span style="display:flex;gap:4px"><button id="btn-nec-refresh">Refresh</button><button class="primary" id="btn-nec-apply">Apply</button></span></div>
+        <textarea class="nec-editor" id="nec-code-editor" spellcheck="false" placeholder="CM Antenna Deck&#10;CE&#10;GW 1 21 0 0 -0.25 0 0 0.25 0.001&#10;GE 0&#10;FR 0 1 0 0 300 0&#10;EX 0 1 11 0 1 0&#10;EN"></textarea>
+        <div class="row" style="margin-top:8px">
+          <button style="flex:1" id="btn-nec-copy">Copy Deck</button>
+          <button style="flex:1" id="btn-nec-download">Download .nec</button>
         </div>
       </section>
 
       <!-- Model -> NEC Import/Export -->
       <section class="sub-view hidden" id="view-m-io">
-        <div class="panel-title"><span>NEC Import / Export</span></div>
+        <div class="panel-title"><span>NEC &amp; Mesh Import / Export</span></div>
         <div class="card">
-          <div class="row"><button style="flex:1" data-action="file-open">Open .nec / .rednec.json</button></div>
-          <div class="row"><button style="flex:1" data-open-modal="modal-save-as">Export .nec / .rednec.json...</button></div>
+          <div class="panel-title"><span>Import Files</span></div>
+          <div class="row"><button style="flex:1" id="btn-io-open-file">Open .nec / .rednec.json</button></div>
+          <div class="row"><button style="flex:1" id="btn-io-import-mesh">Import 3D Mesh (.stl / .obj)</button></div>
+        </div>
+        <div class="card">
+          <div class="panel-title"><span>Export Model</span></div>
+          <div class="row"><button style="flex:1" id="btn-io-export-json">Export .rednec.json</button><button style="flex:1" id="btn-io-export-nec">Export .nec</button></div>
         </div>
         <div class="card">
           <div class="panel-title"><span>Built-In Antenna Templates</span></div>

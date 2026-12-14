@@ -1,9 +1,9 @@
-import { state, cx, pushUndo, emitState } from './state.js';
-import { evalExprLocal, evaluateVariablesLocal, parseExprOrNum } from './expr.js';
-import { logMessage, downloadBlob } from './console.js';
-import { draw } from './viewport3d.js';
-import { openModal, closeModals } from './files.js';
-import { runMonitors } from './api.js';
+import { state, cx, pushUndo, emitState } from '../state.js';
+import { evalExprLocal, evaluateVariablesLocal, parseExprOrNum } from '../expr.js';
+import { logMessage, downloadBlob } from '../console.js';
+import { draw } from '../viewport3d.js';
+import { openModal, closeModals } from '../files.js';
+import { runMonitors } from '../api.js';
 
 export function setPortMode(idx, mode) {
   const pt = state.currentProject.ports && state.currentProject.ports[idx];
@@ -131,7 +131,6 @@ export function renderElementTree() {
   const matTotal = dielCount + condCount + customMats.length + condMats.length;
   const bcTotal = ports.length + exs.length + monitors.length;
 
-  // 1. Materials
   const matFolder = makeTreeFolder('materials', 'Materials', matTotal, false, null);
 
   const dielFolder = makeTreeFolder('mat_dielectrics', 'Dielectrics', dielCount, true, 'sheath');
@@ -184,7 +183,6 @@ export function renderElementTree() {
   matFolder.body.appendChild(custFolder.wrap);
   root.appendChild(matFolder.wrap);
 
-  // 2. Boundary Conditions
   const bcFolder = makeTreeFolder('boundary_conditions', 'Boundary Conditions', bcTotal, false, null);
 
   const portsFolder = makeTreeFolder('bc_ports', 'Ports', ports.length + exs.length, true, 'port');
@@ -259,12 +257,12 @@ export function renderElementTree() {
     else if (m.type === 'rcs_monitor') sub = `RCS ${m.cut_plane} (inc θ=${m.incident_theta_deg}°, φ=${m.incident_phi_deg}°)`;
     else if (m.type === 'current_monitor') sub = `Wire Current (Tag ${m.tag}, segs ${m.seg_start || 'all'}..${m.seg_end || 'end'})`;
     const resEntry = state.monitorResults[i];
-    const item = makeTreeItem(m.name || `Monitor ${i + 1}`, sub, () => openPrimitiveWizard('monitor', i), () => { pushUndo(); p.field_monitors.splice(i, 1); state.monitorResults.splice(i, 1); renderElementTree(); draw(); logMessage('info', `Removed monitor '${m.name}'`); });
+    const item = makeTreeItem(m.name || `Monitor ${i + 1}`, sub, () => openPrimitiveWizard('monitor', i), () => { pushUndo(); p.field_monitors.splice(i, 1); state.monitorResults.splice(i, 1); renderElementTree(); emitState('monitorsEvaluated'); draw(); logMessage('info', `Removed monitor '${m.name}'`); });
     if (resEntry) {
       const visBtn = document.createElement('button');
       visBtn.textContent = state.monitorVisible[i] === false ? 'Show' : 'Hide';
       visBtn.style.cssText = 'padding:2px 5px;font-size:9px';
-      visBtn.addEventListener('click', () => { state.monitorVisible[i] = state.monitorVisible[i] === false; renderElementTree(); draw(); });
+      visBtn.addEventListener('click', () => { state.monitorVisible[i] = state.monitorVisible[i] === false; renderElementTree(); emitState('monitorsEvaluated'); draw(); });
       const csvBtn = document.createElement('button');
       csvBtn.textContent = 'CSV';
       csvBtn.style.cssText = 'padding:2px 5px;font-size:9px';
@@ -497,6 +495,7 @@ export function openPrimitiveWizard(kind, editIdx = -1) {
   if (kind === 'excitation') { openExcitationEditor(editIdx); return; }
   const steps = getWizardSteps(kind);
   if (!steps.length) return;
+  if (state.activeWorkflow !== 'model') emitState('navigate', { wf: 'model', sub: 'm-editor' });
   state.activeWizard = { kind, editIdx, step: 0, steps, data: defaultWizardData(kind, editIdx) };
   document.querySelectorAll('.prim-btn').forEach(b => b.classList.toggle('active', b.dataset.prim === kind));
   renderWizardStep();
@@ -654,4 +653,24 @@ function commitPrimitiveWizard() {
   closePrimitiveWizard();
   emitState('projectChanged');
   logMessage('ok', `${editIdx >= 0 ? 'Updated' : 'Added'} ${msgKind}`);
+}
+
+export function initModelEditorTab() {
+  document.getElementById('wiz-cancel-btn')?.addEventListener('click', closePrimitiveWizard);
+  document.getElementById('wiz-back-btn')?.addEventListener('click', wizardBack);
+  document.getElementById('wiz-next-btn')?.addEventListener('click', wizardNext);
+  document.getElementById('btn-save-element')?.addEventListener('click', saveElementEditor);
+  document.getElementById('ex-type')?.addEventListener('change', () => renderExcitationTypeFields());
+  document.getElementById('btn-save-excitation')?.addEventListener('click', saveExcitationEditor);
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && state.activeWizard) { closePrimitiveWizard(); return; }
+    const tag = (document.activeElement && document.activeElement.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (document.querySelector('.modal-backdrop.open')) return;
+    if (state.activeWorkflow !== 'model') return;
+    const map = { w: 'wire', a: 'arc', h: 'helix', p: 'patch', t: 'transform', r: 'reflect', l: 'load', c: 'conductor', i: 'sheath', b: 'slab', m: 'material', o: 'port', e: 'excitation', n: 'monitor' };
+    const prim = map[e.key.toLowerCase()];
+    if (prim) { e.preventDefault(); openPrimitiveWizard(prim); }
+  });
 }

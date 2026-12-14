@@ -1,8 +1,8 @@
-import { state, normalizeVariable, pushUndo, invalidateInspect, emitState } from './state.js';
-import { evaluateVariablesLocal } from './expr.js';
-import { logMessage } from './console.js';
-import { draw } from './viewport3d.js';
-import { openModal, closeModals } from './files.js';
+import { state, normalizeVariable, pushUndo, invalidateInspect, emitState } from '../state.js';
+import { evaluateVariablesLocal } from '../expr.js';
+import { logMessage } from '../console.js';
+import { draw } from '../viewport3d.js';
+import { openModal, closeModals } from '../files.js';
 
 export function renderVariablesPanel() {
   const pl = document.getElementById('param-list');
@@ -11,7 +11,7 @@ export function renderVariablesPanel() {
   const env = evaluateVariablesLocal();
   const entries = Object.entries(state.currentProject.parameters || {});
   if (!entries.length) {
-    pl.innerHTML = '<div style="font-size:12px;color:var(--text-muted);padding:4px 0;">No variables defined</div>';
+    pl.innerHTML = '<div class="tree-empty">No variables defined</div>';
     return;
   }
   for (const [k, raw] of entries) {
@@ -198,4 +198,10 @@ export function saveVariableEditor() {
   emitState('variablesChanged');
   draw();
   logMessage('info', `Saved ${kind} variable '${name}'`);
+}
+
+export function initModelVarsTab() {
+  document.getElementById('btn-add-variable')?.addEventListener('click', () => openVariableEditor(null));
+  document.getElementById('var-kind')?.addEventListener('change', () => renderVariableKindFields());
+  document.getElementById('btn-save-variable')?.addEventListener('click', saveVariableEditor);
 }

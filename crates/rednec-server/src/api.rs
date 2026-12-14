@@ -10,9 +10,9 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use futures_util::{SinkExt, StreamExt};
 use rednec_core::{
-    build_template, export_nec, lint_project, list_templates, parse_nec,
-    standard_conductor_presets, standard_dielectric_presets, AntennaTemplate, ConductorMaterial,
-    CustomMaterial, LintReport, Project, TemplateInfo,
+    build_template, export_nec, lint_project, list_templates, parse_nec, parse_obj,
+    parse_stl_ascii, standard_conductor_presets, standard_dielectric_presets, AntennaTemplate,
+    ConductorMaterial, CustomMaterial, LintReport, Project, TemplateInfo, TriMesh,
 };
 use rednec_opt::{optimize_project, OptimizerConfig};
 use rednec_solver::{
@@ -44,6 +44,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/v1/materials/presets", get(material_presets_handler))
         .route("/api/v1/conductors/presets", get(conductor_presets_handler))
         .route("/api/v1/import/nec", post(import_nec_handler))
+        .route("/api/v1/import/mesh", post(import_mesh_handler))
         .route("/api/v1/export/nec", post(export_nec_handler))
         .route("/api/v1/projects", get(list_projects).post(create_project))
         .route(
@@ -174,6 +175,31 @@ async fn import_nec_handler(
 ) -> Result<Json<Project>, (StatusCode, String)> {
     parse_nec(&req.nec)
         .map(Json)
+        .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))
+}
+
+#[derive(Deserialize)]
+struct ImportMeshReq {
+    name: String,
+    format: String,
+    content: String,
+}
+
+async fn import_mesh_handler(
+    Json(req): Json<ImportMeshReq>,
+) -> Result<Json<TriMesh>, (StatusCode, String)> {
+    let fmt = req.format.to_ascii_lowercase();
+    let res = if fmt == "stl" {
+        parse_stl_ascii(&req.content, req.name)
+    } else if fmt == "obj" {
+        parse_obj(&req.content, req.name)
+    } else {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            format!("unsupported mesh format: {}", req.format),
+        ));
+    };
+    res.map(Json)
         .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))
 }
 

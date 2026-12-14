@@ -63,19 +63,24 @@ pub const WEB_ASSETS: &[(&str, &str, &str)] = &[
         include_str!("../web/js/files.js"),
     ),
     (
-        "js/variables.js",
-        "application/javascript; charset=utf-8",
-        include_str!("../web/js/variables.js"),
-    ),
-    (
-        "js/editor_tree.js",
-        "application/javascript; charset=utf-8",
-        include_str!("../web/js/editor_tree.js"),
-    ),
-    (
         "js/tabs/project.js",
         "application/javascript; charset=utf-8",
         include_str!("../web/js/tabs/project.js"),
+    ),
+    (
+        "js/tabs/model_nec.js",
+        "application/javascript; charset=utf-8",
+        include_str!("../web/js/tabs/model_nec.js"),
+    ),
+    (
+        "js/tabs/model_vars.js",
+        "application/javascript; charset=utf-8",
+        include_str!("../web/js/tabs/model_vars.js"),
+    ),
+    (
+        "js/tabs/model_editor.js",
+        "application/javascript; charset=utf-8",
+        include_str!("../web/js/tabs/model_editor.js"),
     ),
     (
         "js/main.js",

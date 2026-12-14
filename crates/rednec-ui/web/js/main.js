@@ -8,11 +8,9 @@ import {
   openSweepModal, confirmRunSweep, openOptimizeModal, confirmRunOptimize
 } from './files.js';
 import { initProjectTab, addRecent, triggerFileOpen } from './tabs/project.js';
-import { renderVariablesPanel, openVariableEditor, renderVariableKindFields, saveVariableEditor } from './variables.js';
-import {
-  renderElementTree, saveElementEditor, renderExcitationTypeFields, saveExcitationEditor,
-  openPrimitiveWizard, closePrimitiveWizard, wizardBack, wizardNext
-} from './editor_tree.js';
+import { initModelNecTab, syncNecFromProject } from './tabs/model_nec.js';
+import { initModelVarsTab, renderVariablesPanel } from './tabs/model_vars.js';
+import { initModelEditorTab, renderElementTree, openPrimitiveWizard } from './tabs/model_editor.js';
 
 function resizeVisibleCanvases() {
   resizeViewport();
@@ -58,6 +56,7 @@ export function selectSubtab(wf, subId) {
   document.querySelectorAll('.sub-view').forEach(el => el.classList.add('hidden'));
   const target = document.getElementById('view-' + subId);
   if (target) target.classList.remove('hidden');
+  if (subId === 'm-nec-write') syncNecFromProject();
   if (subId === 'v-plots') requestAnimationFrame(() => { drawPolar(); drawSmith(); });
   if (subId === 'v-network') requestAnimationFrame(() => renderNetworkParams());
   if (showViewport) requestAnimationFrame(() => resizeViewport());
@@ -117,10 +116,6 @@ function wireEvents() {
     if (lbl) lbl.textContent = e.target.value;
     draw();
   });
-  document.getElementById('btn-add-variable')?.addEventListener('click', () => openVariableEditor(null));
-  document.getElementById('wiz-cancel-btn')?.addEventListener('click', closePrimitiveWizard);
-  document.getElementById('wiz-back-btn')?.addEventListener('click', wizardBack);
-  document.getElementById('wiz-next-btn')?.addEventListener('click', wizardNext);
 
   document.getElementById('net-matrix-type')?.addEventListener('change', renderNetworkParams);
   document.getElementById('net-display-fmt')?.addEventListener('change', renderNetworkParams);
@@ -130,27 +125,15 @@ function wireEvents() {
   document.getElementById('sw-param-name')?.addEventListener('change', syncSweepParamBounds);
   document.getElementById('btn-confirm-sweep')?.addEventListener('click', confirmRunSweep);
   document.getElementById('btn-confirm-optimize')?.addEventListener('click', confirmRunOptimize);
-  document.getElementById('var-kind')?.addEventListener('change', () => renderVariableKindFields());
-  document.getElementById('btn-save-variable')?.addEventListener('click', saveVariableEditor);
-  document.getElementById('btn-save-element')?.addEventListener('click', saveElementEditor);
-  document.getElementById('ex-type')?.addEventListener('change', () => renderExcitationTypeFields());
-  document.getElementById('btn-save-excitation')?.addEventListener('click', saveExcitationEditor);
 
   window.addEventListener('resize', resizeVisibleCanvases);
-  document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && state.activeWizard) { closePrimitiveWizard(); return; }
-    const tag = (document.activeElement && document.activeElement.tagName || '').toLowerCase();
-    if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (document.querySelector('.modal-backdrop.open')) return;
-    if (state.activeWorkflow !== 'model') return;
-    const map = { w: 'wire', a: 'arc', h: 'helix', p: 'patch', t: 'transform', r: 'reflect', l: 'load', c: 'conductor', i: 'sheath', b: 'slab', m: 'material', o: 'port', e: 'excitation', n: 'monitor' };
-    const prim = map[e.key.toLowerCase()];
-    if (prim) { e.preventDefault(); openPrimitiveWizard(prim); }
-  });
 }
 
 onState('projectChanged', () => {
   renderInspector();
+  if (state.activeWorkflow === 'model' && state.activeSubtab.model === 'm-nec-write') {
+    syncNecFromProject();
+  }
   draw();
   drawPolar();
   drawSmith();
@@ -166,6 +149,9 @@ onState('monitorsEvaluated', () => renderElementTree());
 initViewport();
 initConsole(resizeVisibleCanvases);
 initProjectTab();
+initModelNecTab();
+initModelVarsTab();
+initModelEditorTab();
 wireEvents();
 updateViewportHud();
 renderSolverStatus({ status: 'queued', progress: 0, message: 'Idle', stages: DEFAULT_SOLVE_STAGES, elapsed_secs: 0, eta_secs: null });

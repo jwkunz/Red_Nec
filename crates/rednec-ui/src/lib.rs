@@ -58,6 +58,12 @@ mod tests {
         assert!(html.contains("view-p-files"));
         assert!(html.contains("view-p-prefs"));
         assert!(html.contains("view-p-help"));
+        assert!(html.contains("view-m-nec-write"));
+        assert!(html.contains("nec-code-editor"));
+        assert!(html.contains("view-m-io"));
+        assert!(html.contains("mesh-open-input"));
+        assert!(html.contains("view-m-variables"));
+        assert!(html.contains("view-m-editor"));
         assert!(html.contains("console-panel"));
         assert!(html.contains("btn-console-toggle"));
         assert!(html.contains("modal-sweep"));
@@ -157,6 +163,9 @@ mod tests {
         assert!(!combined_js.contains("voltage: { re:"));
         assert!(combined_js.contains("clearSimulationData"));
         assert!(combined_js.contains("loadProjectState"));
+        assert!(combined_js.contains("/api/v1/import/mesh"));
+        assert!(combined_js.contains("syncNecFromProject"));
+        assert!(combined_js.contains("applyNecFromEditor"));
         assert!(combined_js.contains("toggleVariableLock"));
         assert!(combined_js.contains("/api/v1/jobs/param-sweep"));
         assert!(combined_js.contains("evalExprLocal"));

@@ -223,6 +223,48 @@ mod tests {
         s_404.read_to_string(&mut r_404).await.unwrap();
         assert!(r_404.contains("404 Not Found"));
 
+        // Verify POST /api/v1/import/mesh parses OBJ and ASCII STL
+        let obj_body = serde_json::json!({
+            "name": "plate.obj",
+            "format": "obj",
+            "content": "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"
+        })
+        .to_string();
+        let obj_req = format!(
+            "POST /api/v1/import/mesh HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            obj_body.len(),
+            obj_body
+        );
+        let mut s_obj = tokio::net::TcpStream::connect(addr).await.unwrap();
+        s_obj.write_all(obj_req.as_bytes()).await.unwrap();
+        let mut r_obj = String::new();
+        s_obj.read_to_string(&mut r_obj).await.unwrap();
+        assert!(r_obj.contains("200 OK"), "got: {r_obj}");
+        let obj_json = r_obj.split("\r\n\r\n").nth(1).unwrap();
+        let mesh_obj: rednec_core::TriMesh = serde_json::from_str(obj_json).unwrap();
+        assert_eq!(mesh_obj.triangles.len(), 1);
+        assert_eq!(mesh_obj.vertices.len(), 3);
+
+        let stl_body = serde_json::json!({
+            "name": "tri.stl",
+            "format": "stl",
+            "content": "solid t\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid t\n"
+        })
+        .to_string();
+        let stl_req = format!(
+            "POST /api/v1/import/mesh HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            stl_body.len(),
+            stl_body
+        );
+        let mut s_stl = tokio::net::TcpStream::connect(addr).await.unwrap();
+        s_stl.write_all(stl_req.as_bytes()).await.unwrap();
+        let mut r_stl = String::new();
+        s_stl.read_to_string(&mut r_stl).await.unwrap();
+        assert!(r_stl.contains("200 OK"), "got: {r_stl}");
+        let stl_json = r_stl.split("\r\n\r\n").nth(1).unwrap();
+        let mesh_stl: rednec_core::TriMesh = serde_json::from_str(stl_json).unwrap();
+        assert_eq!(mesh_stl.triangles.len(), 1);
+
         let _ = (Body::empty(), Request::builder(), StatusCode::OK);
         server_handle.abort();
     }

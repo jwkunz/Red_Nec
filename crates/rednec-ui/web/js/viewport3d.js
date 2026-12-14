@@ -191,6 +191,19 @@ export function draw() {
     ];
     [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]].forEach(([a, b]) => line3d(corners[a], corners[b], 'rgba(56,189,248,0.45)', 1.2));
   }
+  for (const ms of (state.currentProject.meshes || [])) {
+    const verts = ms.vertices || [];
+    const tris = ms.triangles || [];
+    const toPt = v => Array.isArray(v) ? v : [Number(v.x) || 0, Number(v.y) || 0, Number(v.z) || 0];
+    for (const tri of tris) {
+      const va = verts[tri[0]], vb = verts[tri[1]], vc = verts[tri[2]];
+      if (!va || !vb || !vc) continue;
+      const pa = toPt(va), pb = toPt(vb), pc = toPt(vc);
+      line3d(pa, pb, 'rgba(216,145,64,0.65)', 1.1);
+      line3d(pb, pc, 'rgba(216,145,64,0.65)', 1.1);
+      line3d(pc, pa, 'rgba(216,145,64,0.65)', 1.1);
+    }
+  }
   const env = evaluateVariablesLocal();
   const segs = compileGeometryLocal(env);
   for (const s of segs) line3d(s.a, s.b, '#f0d0a0', 3);

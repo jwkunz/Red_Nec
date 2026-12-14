@@ -1,0 +1,8 @@
+.msg-log { background: var(--bg-primary); border: 1px solid var(--border-umber); border-radius: 6px; padding: 6px 8px; height: 150px; overflow-y: auto; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 11px; line-height: 1.45; }
+.msg-entry { padding: 2px 0; border-bottom: 1px solid rgba(59,39,30,0.35); color: var(--text-secondary); word-break: break-word; }
+.msg-entry:last-child { border-bottom: none; }
+.msg-ts { color: var(--text-muted); margin-right: 6px; }
+.msg-lvl-info { color: var(--text-primary); }
+.msg-lvl-warn { color: #d89140; }
+.msg-lvl-error { color: #ef4444; font-weight: 600; }
+.msg-lvl-ok { color: #4ade80; }

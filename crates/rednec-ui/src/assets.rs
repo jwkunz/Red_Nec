@@ -1,0 +1,90 @@
+//! Compile-time embedded frontend asset registry served under `/assets/*`.
+
+/// Static list of `(relative_path, mime_type, content)` tuples for all embedded web assets.
+pub const WEB_ASSETS: &[(&str, &str, &str)] = &[
+    (
+        "css/base.css",
+        "text/css; charset=utf-8",
+        include_str!("../web/css/base.css"),
+    ),
+    (
+        "css/model.css",
+        "text/css; charset=utf-8",
+        include_str!("../web/css/model.css"),
+    ),
+    (
+        "css/simulate.css",
+        "text/css; charset=utf-8",
+        include_str!("../web/css/simulate.css"),
+    ),
+    (
+        "css/visualize.css",
+        "text/css; charset=utf-8",
+        include_str!("../web/css/visualize.css"),
+    ),
+    (
+        "css/console.css",
+        "text/css; charset=utf-8",
+        include_str!("../web/css/console.css"),
+    ),
+    (
+        "js/console.js",
+        "application/javascript; charset=utf-8",
+        include_str!("../web/js/console.js"),
+    ),
+    (
+        "js/state.js",
+        "application/javascript; charset=utf-8",
+        include_str!("../web/js/state.js"),
+    ),
+    (
+        "js/expr.js",
+        "application/javascript; charset=utf-8",
+        include_str!("../web/js/expr.js"),
+    ),
+    (
+        "js/viewport3d.js",
+        "application/javascript; charset=utf-8",
+        include_str!("../web/js/viewport3d.js"),
+    ),
+    (
+        "js/plots_net.js",
+        "application/javascript; charset=utf-8",
+        include_str!("../web/js/plots_net.js"),
+    ),
+    (
+        "js/api.js",
+        "application/javascript; charset=utf-8",
+        include_str!("../web/js/api.js"),
+    ),
+    (
+        "js/files.js",
+        "application/javascript; charset=utf-8",
+        include_str!("../web/js/files.js"),
+    ),
+    (
+        "js/variables.js",
+        "application/javascript; charset=utf-8",
+        include_str!("../web/js/variables.js"),
+    ),
+    (
+        "js/editor_tree.js",
+        "application/javascript; charset=utf-8",
+        include_str!("../web/js/editor_tree.js"),
+    ),
+    (
+        "js/main.js",
+        "application/javascript; charset=utf-8",
+        include_str!("../web/js/main.js"),
+    ),
+];
+
+/// Resolves an embedded frontend asset by its path relative to `/assets/`.
+/// Returns `Some((content_type, body))` only for known compile-time assets.
+pub fn lookup_web_asset(path: &str) -> Option<(&'static str, &'static str)> {
+    let clean = path.trim_start_matches('/');
+    WEB_ASSETS
+        .iter()
+        .find(|&&(p, _, _)| p == clean)
+        .map(|&(_, mime, body)| (mime, body))
+}

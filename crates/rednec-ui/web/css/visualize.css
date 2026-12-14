@@ -1,0 +1,13 @@
+.net-controls { display: flex; gap: 4px; margin-bottom: 6px; }
+.net-controls select { padding: 3px 6px; font-size: 11px; flex: 1; }
+.net-matrix-wrap { overflow-x: auto; background: var(--bg-primary); border: 1px solid var(--border-umber); border-radius: 6px; padding: 4px; }
+.net-matrix { width: 100%; border-collapse: collapse; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 10px; }
+.net-matrix th { color: var(--text-muted); padding: 3px 4px; text-align: center; border-bottom: 1px solid var(--border-umber); font-weight: 600; }
+.net-matrix td { padding: 4px 5px; text-align: center; border: 1px solid rgba(59,39,30,0.45); cursor: pointer; transition: outline 0.12s ease; }
+.net-matrix td:hover { outline: 1px solid var(--text-primary); }
+.net-matrix td.selected-cell { outline: 2px solid #f2e2c4; }
+.net-cell-val { display: block; color: var(--text-primary); font-weight: 600; }
+.net-cell-sub { display: block; font-size: 9px; color: var(--text-secondary); }
+.net-meta { display: flex; justify-content: space-between; font-size: 10px; color: var(--text-muted); margin-top: 5px; font-family: ui-monospace, SFMono-Regular, monospace; }
+.plot-box { background: var(--bg-primary); border: 1px solid var(--border-umber); border-radius: 6px; padding: 6px; margin-top: 6px; }
+.plot-canvas { width: 100%; height: 170px; display: block; }

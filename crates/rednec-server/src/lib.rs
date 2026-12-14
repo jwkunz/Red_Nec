@@ -188,6 +188,41 @@ mod tests {
         assert!(r3.contains("422 Unprocessable Entity"), "got: {r3}");
         assert!(r3.contains("Solve locked out"));
 
+        // Verify embedded frontend /assets/* routes and 404 fallback
+        let mut s_css = tokio::net::TcpStream::connect(addr).await.unwrap();
+        s_css
+            .write_all(
+                b"GET /assets/css/base.css HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+            )
+            .await
+            .unwrap();
+        let mut r_css = String::new();
+        s_css.read_to_string(&mut r_css).await.unwrap();
+        assert!(r_css.contains("200 OK"));
+        assert!(r_css.contains("text/css"));
+
+        let mut s_js = tokio::net::TcpStream::connect(addr).await.unwrap();
+        s_js.write_all(
+            b"GET /assets/js/main.js HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+        )
+        .await
+        .unwrap();
+        let mut r_js = String::new();
+        s_js.read_to_string(&mut r_js).await.unwrap();
+        assert!(r_js.contains("200 OK"));
+        assert!(r_js.contains("application/javascript"));
+
+        let mut s_404 = tokio::net::TcpStream::connect(addr).await.unwrap();
+        s_404
+            .write_all(
+                b"GET /assets/js/does-not-exist.js HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+            )
+            .await
+            .unwrap();
+        let mut r_404 = String::new();
+        s_404.read_to_string(&mut r_404).await.unwrap();
+        assert!(r_404.contains("404 Not Found"));
+
         let _ = (Body::empty(), Request::builder(), StatusCode::OK);
         server_handle.abort();
     }

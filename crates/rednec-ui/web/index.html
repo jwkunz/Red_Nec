@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Red_Nec v{{VERSION}} — Electromagnetic Studio</title>
+<style>{{CSS_VARS}}</style>
+<link rel="stylesheet" href="/assets/css/base.css"/>
+<link rel="stylesheet" href="/assets/css/model.css"/>
+<link rel="stylesheet" href="/assets/css/simulate.css"/>
+<link rel="stylesheet" href="/assets/css/visualize.css"/>
+<link rel="stylesheet" href="/assets/css/console.css"/>
+</head>
+<body>
+<input id="file-open-input" type="file" accept=".json,.nec" style="display:none"/>
+<div class="app" id="app-grid">
+  <nav class="menubar" id="menubar">
+    <div class="menu-item" data-menu="file">
+      <button class="menu-trigger" data-toggle-menu="file">File</button>
+      <div class="menu-dropdown">
+        <button class="menu-action" data-action="file-save"><span>Save</span><span class="menu-hint">Ctrl+S</span></button>
+        <button class="menu-action" data-open-modal="modal-save-as"><span>Save As...</span><span class="menu-hint">Ctrl+Shift+S</span></button>
+        <div class="menu-sep"></div>
+        <button class="menu-action" data-action="file-open"><span>Open...</span><span class="menu-hint">Ctrl+O</span></button>
+        <div class="menu-sub">
+          <button class="menu-action"><span>Open Recent</span><span class="menu-hint">&#9656;</span></button>
+          <div class="menu-dropdown" id="menu-recents"></div>
+        </div>
+        <div class="menu-sub">
+          <button class="menu-action"><span>Open Template</span><span class="menu-hint">&#9656;</span></button>
+          <div class="menu-dropdown" id="menu-templates"></div>
+        </div>
+      </div>
+    </div>
+    <div class="menu-item" data-menu="edit">
+      <button class="menu-trigger" data-toggle-menu="edit">Edit</button>
+      <div class="menu-dropdown">
+        <button class="menu-action" data-action="undo"><span>Undo</span><span class="menu-hint">Ctrl+Z</span></button>
+        <button class="menu-action" data-action="redo"><span>Redo</span><span class="menu-hint">Ctrl+Y</span></button>
+        <div class="menu-sep"></div>
+        <button class="menu-action" data-action="open-preferences"><span>Preferences...</span></button>
+      </div>
+    </div>
+    <div class="menu-item" data-menu="run">
+      <button class="menu-trigger" data-toggle-menu="run">Run</button>
+      <div class="menu-dropdown">
+        <button class="menu-action" data-action="inspect"><span>Inspect</span><span class="menu-hint">F6</span></button>
+        <button class="menu-action" id="menu-solve" data-action="solve" disabled><span>Solve</span><span class="menu-hint">F5</span></button>
+        <div class="menu-sep"></div>
+        <button class="menu-action" id="menu-sweep" data-action="open-sweep" disabled><span>Frequency Sweep...</span></button>
+        <button class="menu-action" id="menu-sparams" data-action="sparams" disabled><span>Extract S-Parameters (.sNp)</span></button>
+        <button class="menu-action" id="menu-monitors" data-action="monitors" disabled><span>Evaluate Field Monitors</span></button>
+        <button class="menu-action" data-action="open-optimize"><span>Optimize...</span></button>
+      </div>
+    </div>
+    <div class="menu-item" data-menu="view">
+      <button class="menu-trigger" data-toggle-menu="view">View</button>
+      <div class="menu-dropdown">
+        <button class="menu-action" data-toggle-pane="freq"><span>Project &amp; Frequency</span><span id="chk-pane-freq">&#10003;</span></button>
+        <button class="menu-action" data-toggle-pane="overlay"><span>Overlay Settings</span><span id="chk-pane-overlay">&#10003;</span></button>
+        <button class="menu-action" data-toggle-pane="variables"><span>Variables</span><span id="chk-pane-variables">&#10003;</span></button>
+        <button class="menu-action" data-toggle-pane="elements"><span>Element Table</span><span id="chk-pane-elements">&#10003;</span></button>
+        <div class="menu-sep"></div>
+        <button class="menu-action" data-toggle-pane="viewport"><span>Viewport</span><span id="chk-pane-viewport">&#10003;</span></button>
+        <div class="menu-sep"></div>
+        <button class="menu-action" data-toggle-pane="feedpoint"><span>Feedpoint Analysis</span><span id="chk-pane-feedpoint">&#10003;</span></button>
+        <button class="menu-action" data-toggle-pane="networkParams"><span>Network Parameters</span><span id="chk-pane-networkParams">&#10003;</span></button>
+        <button class="menu-action" data-toggle-pane="patternAnalysis"><span>Pattern Analysis</span><span id="chk-pane-patternAnalysis">&#10003;</span></button>
+        <button class="menu-action" data-toggle-pane="plots"><span>Plots</span><span id="chk-pane-plots">&#10003;</span></button>
+        <button class="menu-action" data-toggle-pane="messages"><span>Messages</span><span id="chk-pane-messages">&#10003;</span></button>
+        <div class="menu-sep"></div>
+        <button class="menu-action" data-toggle-pane="status"><span>Solver Status</span><span id="chk-pane-status">&#10003;</span></button>
+        <div class="menu-sep"></div>
+        <button class="menu-action" data-action="reset-camera"><span>Reset Camera</span></button>
+        <button class="menu-action" data-action="reset-layout"><span>Reset Layout</span></button>
+      </div>
+    </div>
+    <div class="menu-item" data-menu="help">
+      <button class="menu-trigger" data-toggle-menu="help">Help</button>
+      <div class="menu-dropdown">
+        <button class="menu-action" data-open-modal="modal-manual"><span>User Manual (mdBook)</span></button>
+        <div class="menu-sep"></div>
+        <button class="menu-action" data-open-modal="modal-legal"><span>Legal &amp; License...</span></button>
+      </div>
+    </div>
+  </nav>
+  <header>
+    <div class="brand">
+      <img src="/api/v1/logo.png" alt="Red_Nec"/>
+      <span>Red_Nec</span>
+      <span class="badge">v{{VERSION}}</span>
+      <span id="project-name-badge" style="font-size:12px;color:var(--text-secondary);font-weight:400;">Half-Wave Dipole</span>
+    </div>
+    <div class="draw-ribbon" id="draw-toolbar" aria-label="NEC Primitive Draw Toolbar">
+      <div class="ribbon-group">
+        <button class="prim-btn" data-prim="wire" title="Draw Wire (GW) [W]"><span class="hk">W</span><svg viewBox="0 0 24 24"><line x1="4" y1="20" x2="20" y2="4"/><circle cx="4" cy="20" r="2"/><circle cx="20" cy="4" r="2"/></svg><span>Wire</span></button>
+        <button class="prim-btn" data-prim="arc" title="Draw Wire Arc (GA) [A]"><span class="hk">A</span><svg viewBox="0 0 24 24"><path d="M4 18 A 10 10 0 0 1 20 18"/><circle cx="4" cy="18" r="1.8"/><circle cx="20" cy="18" r="1.8"/></svg><span>Arc</span></button>
+        <button class="prim-btn" data-prim="helix" title="Draw Helix (GH) [H]"><span class="hk">H</span><svg viewBox="0 0 24 24"><path d="M6 19 C 18 19, 18 14, 6 14 C 18 14, 18 9, 6 9 C 18 9, 18 4, 6 4"/></svg><span>Helix</span></button>
+        <button class="prim-btn" data-prim="patch" title="Add Surface Patch (SP) [P]"><span class="hk">P</span><svg viewBox="0 0 24 24"><polygon points="5,16 12,5 19,16"/></svg><span>Patch</span></button>
+        <button class="prim-btn" data-prim="transform" title="Transform / Array (GM) [T]"><span class="hk">T</span><svg viewBox="0 0 24 24"><rect x="4" y="11" width="7" height="7"/><rect x="13" y="5" width="7" height="7" stroke-dasharray="2 2"/><path d="M9 11 L13 8"/></svg><span>Move</span></button>
+        <button class="prim-btn" data-prim="reflect" title="Reflect Symmetry (GX) [R]"><span class="hk">R</span><svg viewBox="0 0 24 24"><line x1="12" y1="3" x2="12" y2="21" stroke-dasharray="2 2"/><polygon points="4,17 9,7 9,17"/><polygon points="20,17 15,7 15,17"/></svg><span>Mirror</span></button>
+        <button class="prim-btn" data-prim="load" title="Add Impedance Load (LD) [L]"><span class="hk">L</span><svg viewBox="0 0 24 24"><polyline points="2,12 6,12 8,7 11,17 14,7 17,17 19,12 22,12"/></svg><span>Load</span></button>
+        <button class="prim-btn" data-prim="conductor" title="Assign Conductor Metal / Roughness [C]"><span class="hk">C</span><svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="2"/><line x1="8" y1="10" x2="16" y2="10"/><line x1="8" y1="14" x2="14" y2="14"/></svg><span>Metal</span></button>
+      </div>
+      <div class="ribbon-sep"></div>
+      <div class="ribbon-group">
+        <button class="prim-btn" data-prim="sheath" title="Add Dielectric Sheath (IS) [I]"><span class="hk">I</span><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/></svg><span>Sheath</span></button>
+        <button class="prim-btn" data-prim="slab" title="Add 3D Dielectric Slab [B]"><span class="hk">B</span><svg viewBox="0 0 24 24"><polygon points="4,8 12,4 20,8 12,12"/><polyline points="4,8 4,16 12,20 20,16 20,8"/><line x1="12" y1="12" x2="12" y2="20"/></svg><span>Slab</span></button>
+        <button class="prim-btn" data-prim="material" title="Define Custom Material [M]"><span class="hk">M</span><svg viewBox="0 0 24 24"><polygon points="12,3 21,8 12,13 3,8"/><polyline points="3,13 12,18 21,13"/></svg><span>Matl</span></button>
+      </div>
+      <div class="ribbon-sep"></div>
+      <div class="ribbon-group">
+        <button class="prim-btn" data-prim="port" title="Add Network Port [O]"><span class="hk">O</span><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6" stroke="#ef4444"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/></svg><span>Port</span></button>
+        <button class="prim-btn" data-prim="excitation" title="Add Excitation Source (EX) [E]"><span class="hk">E</span><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" stroke="#ef4444"/><path d="M9 12 Q10.5 8 12 12 T15 12"/></svg><span>Source</span></button>
+        <button class="prim-btn" data-prim="monitor" title="Add Field Monitor [N]"><span class="hk">N</span><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" stroke-dasharray="3 2"/><circle cx="12" cy="12" r="2.5"/></svg><span>Monitor</span></button>
+      </div>
+    </div>
+    <div class="toolbar">
+      <button data-action="undo">Undo</button>
+      <button data-action="redo">Redo</button>
+      <button data-action="reset-camera">Reset View</button>
+      <button id="btn-sweep" data-action="open-sweep" disabled>Sweep</button>
+      <button id="btn-sparams" data-action="sparams" disabled>S-Params</button>
+      <button data-action="open-optimize">Optimize</button>
+      <button id="btn-inspect" data-action="inspect">Inspect</button>
+      <button class="primary" id="btn-solve" data-action="solve" disabled>Solve</button>
+    </div>
+  </header>
+  <aside id="col-left">
+    <section class="panel-card" id="pane-freq">
+      <div class="panel-title">Project &amp; Frequency (MHz)</div>
+      <div class="row"><input id="freq-input" type="number" step="0.1" value="300.0" title="Start MHz"/><input id="step-input" type="number" step="0.1" value="5.0" title="Step MHz"/><input id="count-input" type="number" value="5" title="Count"/></div>
+    </section>
+    <section class="panel-card" id="pane-overlay">
+      <div class="panel-title">Overlay Settings</div>
+      <div class="row"><label style="font-size:12px"><input id="toggle-pattern" type="checkbox" checked/> 3D Pattern</label><label style="font-size:12px"><input id="toggle-currents" type="checkbox" checked/> Currents</label><label style="font-size:12px"><input id="toggle-nf" type="checkbox"/> Near-Field</label></div>
+      <div class="row"><label style="font-size:12px;width:100%">Phase <input id="phase-slider" type="range" min="0" max="360" value="0"/></label></div>
+    </section>
+    <section class="panel-card" id="pane-variables">
+      <div class="panel-title"><span>Variables</span><button id="btn-add-variable">+ Var</button></div>
+      <div id="param-list"></div>
+    </section>
+    <section class="panel-card" id="pane-elements">
+      <div class="panel-title"><span>Element Table</span><span style="font-size:10px;text-transform:none;font-weight:400;">Tree View</span></div>
+      <div id="element-tree"></div>
+    </section>
+  </aside>
+  <main id="pane-viewport">
+    <canvas id="viewport"></canvas>
+    <div class="wizard-overlay" id="primitive-wizard">
+      <div class="wizard-head">
+        <span class="wizard-title" id="wiz-title">Primitive Wizard</span>
+        <span class="wizard-step-tag" id="wiz-step-tag">Step 1 / 1</span>
+      </div>
+      <div class="wizard-hint" id="wiz-hint"></div>
+      <div class="wizard-body" id="wiz-body"></div>
+      <div class="wizard-foot">
+        <button id="wiz-cancel-btn">Cancel</button>
+        <div style="display:flex;gap:6px">
+          <button id="wiz-back-btn">Back</button>
+          <button class="primary" id="wiz-next-btn">Next</button>
+        </div>
+      </div>
+    </div>
+    <div class="hud" id="viewport-hud">Drag: Orbit &middot; Wheel: Zoom &middot; Projection: Orthographic</div>
+  </main>
+  <aside class="right" id="col-right">
+    <section class="panel-card" id="pane-feedpoint">
+      <div class="panel-title">Feedpoint Analysis</div>
+      <div class="metric"><span>Impedance Z</span><strong id="res-z">--</strong></div>
+      <div class="metric"><span>SWR (<span id="z0-label">50</span> &Omega;)</span><strong id="res-swr">--</strong></div>
+      <div class="metric"><span>Backend / Prec</span><strong id="res-backend">--</strong></div>
+      <div class="metric"><span>Residual</span><strong id="res-res">--</strong></div>
+    </section>
+    <section class="panel-card" id="pane-network-params">
+      <div class="panel-title"><span>Network Parameters</span><span style="display:flex;gap:4px"><button id="btn-extract-sparams" data-action="sparams" disabled>Extract</button><button id="btn-export-snp" data-action="export-snp" disabled>.sNp</button></span></div>
+      <div class="net-controls">
+        <select id="net-matrix-type" title="Matrix Type"><option value="s">S-Matrix</option><option value="z">Z-Matrix (&Omega;)</option><option value="y">Y-Matrix (S)</option></select>
+        <select id="net-display-fmt" title="Number Format"><option value="db_deg">dB / &ang;&deg;</option><option value="mag_deg">Mag / &ang;&deg;</option><option value="re_im">Re + jIm</option></select>
+        <select id="net-freq-idx" title="Frequency Point"><option value="0">-- MHz</option></select>
+      </div>
+      <div class="net-matrix-wrap" id="net-matrix-container"><div class="tree-empty">Run S-Params to compute N&times;N matrix</div></div>
+      <div class="net-meta"><span id="net-selected-lbl">Trace: S11</span><span id="net-health-lbl">Passivity: --</span></div>
+      <div class="plot-box"><canvas id="sparam-canvas" class="plot-canvas" style="height:130px"></canvas></div>
+    </section>
+    <section class="panel-card" id="pane-pattern-analysis">
+      <div class="panel-title">Pattern Analysis</div>
+      <div class="metric"><span>Peak Gain</span><strong id="res-gain">--</strong></div>
+      <div class="metric"><span>Peak (&theta;, &phi;)</span><strong id="res-peak-dir">--</strong></div>
+      <div class="metric"><span>Efficiency</span><strong id="res-eff">--</strong></div>
+      <div class="metric"><span>Radiated Power</span><strong id="res-prad">--</strong></div>
+    </section>
+    <section class="panel-card" id="pane-plots">
+      <div class="panel-title">Plots</div>
+      <div style="font-size:11px;color:var(--text-muted);margin-bottom:4px;">2D Polar Cut (Elevation)</div>
+      <div class="plot-box"><canvas id="polar-canvas" class="plot-canvas"></canvas></div>
+      <div style="font-size:11px;color:var(--text-muted);margin:8px 0 4px;">Smith Chart &amp; SWR Sweep</div>
+      <div class="plot-box"><canvas id="smith-canvas" class="plot-canvas"></canvas></div>
+    </section>
+    <section class="panel-card" id="pane-messages">
+      <div class="panel-title"><span>Messages</span><button id="btn-clear-messages">Clear</button></div>
+      <div class="msg-log" id="messages-log"></div>
+    </section>
+  </aside>
+  <section class="solver-status-panel" id="pane-status">
+    <div class="status-block">
+      <div class="status-header">
+        <span class="status-title">Solver Status</span>
+        <span id="solver-stage-msg" style="color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Idle</span>
+        <div class="status-meta">
+          <span>Progress <strong id="solver-pct">0%</strong></span>
+          <span>ETA <strong id="solver-eta">--</strong></span>
+          <span>Elapsed <strong id="solver-elapsed">0.0s</strong></span>
+        </div>
+      </div>
+      <div class="stage-bar" id="solver-stage-bar"></div>
+    </div>
+    <div class="status-block">
+      <div class="status-header">
+        <span class="status-title">System Utilization</span>
+        <span id="sys-gpu-name" style="font-size:11px;color:var(--text-muted);">Detecting...</span>
+      </div>
+      <div class="util-grid">
+        <div class="util-item">
+          <div class="util-head"><span>CPU</span><strong id="cpu-pct">0%</strong></div>
+          <div class="util-track"><div class="util-fill cpu" id="cpu-bar"></div></div>
+          <div class="util-sub" id="cpu-sub">Multi-thread</div>
+        </div>
+        <div class="util-item">
+          <div class="util-head"><span>GPU</span><strong id="gpu-pct">0%</strong></div>
+          <div class="util-track"><div class="util-fill gpu" id="gpu-bar"></div></div>
+          <div class="util-sub" id="gpu-sub">wgpu / fallback</div>
+        </div>
+        <div class="util-item">
+          <div class="util-head"><span>RAM</span><strong id="ram-pct">0%</strong></div>
+          <div class="util-track"><div class="util-fill ram" id="ram-bar"></div></div>
+          <div class="util-sub" id="ram-sub">-- / --</div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <footer>
+    <span id="status-text">Ready</span>
+    <span>Red_Nec v{{VERSION}} &middot; MIT OR Apache-2.0</span>
+  </footer>
+</div>
+
+<!-- Save As Modal -->
+<div class="modal-backdrop" id="modal-save-as">
+  <div class="modal">
+    <h2>Save Project As</h2>
+    <label>Project Name / Filename</label>
+    <input id="save-as-name" style="width:100%" value="antenna"/>
+    <label>Format</label>
+    <select id="save-as-format" style="width:100%">
+      <option value="json">Red_Nec Project (.rednec.json)</option>
+      <option value="nec">Legacy NEC Card Deck (.nec)</option>
+    </select>
+    <div class="modal-actions">
+      <button data-close-modals>Cancel</button>
+      <button class="primary" id="btn-confirm-save-as">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Preferences Modal -->
+<div class="modal-backdrop" id="modal-preferences">
+  <div class="modal">
+    <h2>Preferences</h2>
+    <label>Default Reference Impedance Z0 (&Omega;)</label>
+    <input id="pref-z0" type="number" step="1" value="50" style="width:100%"/>
+    <label>Default Numerical Precision</label>
+    <select id="pref-precision" style="width:100%">
+      <option value="strict_f64">Strict f64</option>
+      <option value="mixed">Mixed (f32 GPU + f64 refinement)</option>
+      <option value="fast_f32">Fast f32</option>
+    </select>
+    <label>3D Viewport Projection</label>
+    <select id="pref-projection" style="width:100%">
+      <option value="orthographic">Orthographic</option>
+      <option value="perspective">Perspective</option>
+    </select>
+    <label>Axis Guide Opacity (0.05 - 0.80)</label>
+    <input id="pref-axis-alpha" type="number" step="0.05" min="0.05" max="0.8" value="0.28" style="width:100%"/>
+    <div class="row" style="margin-top:10px;">
+      <label style="display:flex;align-items:center;gap:6px;margin:0;"><input id="pref-show-grid" type="checkbox" checked/> Show Ground Grid</label>
+      <label style="display:flex;align-items:center;gap:6px;margin:0;"><input id="pref-show-axes" type="checkbox" checked/> Show RGB Axis Guides</label>
+    </div>
+    <div class="modal-actions">
+      <button data-close-modals>Cancel</button>
+      <button class="primary" id="btn-save-prefs">Apply</button>
+    </div>
+  </div>
+</div>
+
+<!-- Sweep Modal (Frequency or Unlocked Parameter) -->
+<div class="modal-backdrop" id="modal-sweep">
+  <div class="modal">
+    <h2>Sweep Configuration</h2>
+    <label>Sweep Mode</label>
+    <select id="sw-mode" style="width:100%">
+      <option value="frequency">Frequency Sweep (MHz)</option>
+      <option value="parameter">Unlocked Parameter Sweep</option>
+    </select>
+    <div id="sw-freq-fields">
+      <label>Start Frequency (MHz)</label>
+      <input id="sw-start" type="number" step="0.1" style="width:100%"/>
+      <label>Step (MHz or Multiplier)</label>
+      <input id="sw-step" type="number" step="0.1" style="width:100%"/>
+    </div>
+    <div id="sw-param-fields" style="display:none">
+      <label>Unlocked Parameter</label>
+      <select id="sw-param-name" style="width:100%"></select>
+      <div class="row">
+        <div style="flex:1"><label>Start</label><input id="sw-pstart" type="number" step="0.001"/></div>
+        <div style="flex:1"><label>End</label><input id="sw-pend" type="number" step="0.001"/></div>
+      </div>
+    </div>
+    <label>Point Count</label>
+    <input id="sw-count" type="number" min="2" max="500" style="width:100%"/>
+    <label>Reference Impedance Z0 (&Omega;)</label>
+    <input id="sw-z0" type="number" step="1" value="50" style="width:100%"/>
+    <div class="modal-actions">
+      <button data-close-modals>Cancel</button>
+      <button class="primary" id="btn-confirm-sweep">Run Sweep</button>
+    </div>
+  </div>
+</div>
+
+<!-- Optimize Modal -->
+<div class="modal-backdrop" id="modal-optimize">
+  <div class="modal">
+    <h2>Antenna Optimizer (Unlocked Parameters)</h2>
+    <label>Algorithm</label>
+    <select id="opt-alg" style="width:100%">
+      <option value="nelder_mead">Nelder-Mead Simplex (Local)</option>
+      <option value="differential_evolution">Differential Evolution (Global)</option>
+      <option value="pso">Particle Swarm Optimization (PSO)</option>
+    </select>
+    <label>Unlocked Parameters to Optimize</label>
+    <div id="opt-unlocked-list" style="max-height:130px;overflow-y:auto;background:var(--bg-primary);border:1px solid var(--border-umber);border-radius:6px;padding:6px;font-size:12px;"></div>
+    <div class="row">
+      <div style="flex:1"><label>Max Iterations</label><input id="opt-iters" type="number" value="15" min="1" max="500"/></div>
+      <div style="flex:1"><label>Population</label><input id="opt-pop" type="number" value="8" min="4" max="128"/></div>
+    </div>
+    <div class="modal-actions">
+      <button data-close-modals>Cancel</button>
+      <button class="primary" id="btn-confirm-optimize">Run Optimizer</button>
+    </div>
+  </div>
+</div>
+
+<!-- Variable Editor Modal -->
+<div class="modal-backdrop" id="modal-variable-editor">
+  <div class="modal">
+    <h2 id="var-modal-title">Add / Edit Variable</h2>
+    <div class="row">
+      <div style="flex:1"><label>Name</label><input id="var-name" placeholder="e.g. len_wl"/></div>
+      <div style="flex:1"><label>Type</label><select id="var-kind"><option value="parameter">Parameter (Ranged)</option><option value="constant">Constant</option><option value="equation">Equation (JS)</option></select></div>
+    </div>
+    <div id="var-kind-fields"></div>
+    <div class="row">
+      <div style="flex:1"><label>Units (optional)</label><input id="var-units" placeholder="m, lambda, deg, MHz"/></div>
+      <div style="flex:2"><label>Description (optional)</label><input id="var-desc" placeholder="Engineering description"/></div>
+    </div>
+    <div class="modal-actions">
+      <button data-close-modals>Cancel</button>
+      <button class="primary" id="btn-save-variable">Save Variable</button>
+    </div>
+  </div>
+</div>
+
+<!-- Help Manual Placeholder Modal -->
+<div class="modal-backdrop" id="modal-manual">
+  <div class="modal">
+    <h2>Red_Nec User Manual (Placeholder)</h2>
+    <p>The full <strong>mdBook</strong> compiled help manual documenting the Red_Nec solver physics, GUI workflows, REST/WebSocket API, and antenna examples will be hosted here in a future release.</p>
+    <p>Available now: <a href="/docs/manual" target="_blank" style="color:var(--accent-crimson-hover)">Manual Placeholder Page</a> &middot; <a href="/api/v1/openapi.json" target="_blank" style="color:var(--accent-crimson-hover)">OpenAPI 3.1 Schema</a></p>
+    <div class="modal-actions">
+      <button class="primary" data-close-modals>Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- Element Properties Editor Modal -->
+<div class="modal-backdrop" id="modal-element-editor">
+  <div class="modal">
+    <h2 id="elem-modal-title">Edit Element Properties</h2>
+    <div id="elem-editor-fields"></div>
+    <div class="modal-actions">
+      <button data-close-modals>Cancel</button>
+      <button class="primary" id="btn-save-element">Apply Changes</button>
+    </div>
+  </div>
+</div>
+
+<!-- Excitation Properties Editor Modal -->
+<div class="modal-backdrop" id="modal-excitation-editor">
+  <div class="modal">
+    <h2 id="ex-modal-title">Configure Excitation</h2>
+    <label>Source Type</label>
+    <select id="ex-type" style="width:100%">
+      <option value="voltage_source">Voltage Source (EX 0)</option>
+      <option value="current_slope_source">Current-Slope Source (EX 5)</option>
+      <option value="plane_wave">Incident Plane Wave (EX 1)</option>
+      <option value="elementary_current">Elementary Current Source (EX 4)</option>
+    </select>
+    <div id="ex-editor-fields"></div>
+    <div class="modal-actions">
+      <button data-close-modals>Cancel</button>
+      <button class="primary" id="btn-save-excitation">Save Excitation</button>
+    </div>
+  </div>
+</div>
+
+<!-- Legal Statement Modal -->
+<div class="modal-backdrop" id="modal-legal">
+  <div class="modal">
+    <h2>Legal &amp; License Notice</h2>
+    <p><strong>Red_Nec v{{VERSION}}</strong><br/>Copyright &copy; 2026 Jakob Kunzler.</p>
+    <p>Licensed under your choice of the <strong>MIT License</strong> or the <strong>Apache License, Version 2.0</strong> (<code>MIT OR Apache-2.0</code>).</p>
+    <p>THE SOFTWARE IS PROVIDED &ldquo;AS IS&rdquo;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED. Electromagnetic simulation outputs, near-field exposure estimates, and antenna impedance predictions are provided for engineering analysis and must be independently verified before physical deployment or regulatory RF compliance sign-off.</p>
+    <div class="modal-actions">
+      <button class="primary" data-close-modals>Close</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="/assets/js/main.js"></script>
+</body>
+</html>

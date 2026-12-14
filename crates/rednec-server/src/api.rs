@@ -33,6 +33,7 @@ const LOGO_PNG: &[u8] = include_bytes!("../../../docs/logo.png");
 pub fn build_router(state: AppState) -> Router {
     Router::new()
         .route("/", get(index_html))
+        .route("/assets/{*path}", get(serve_web_asset))
         .route("/docs/manual", get(manual_placeholder_html))
         .route("/api/v1/health", get(health))
         .route("/api/v1/system/metrics", get(system_metrics_handler))
@@ -193,6 +194,15 @@ async fn manual_placeholder_html() -> Html<String> {
 
 async fn index_html() -> Html<String> {
     Html(rednec_ui::render_app_shell_html())
+}
+
+async fn serve_web_asset(Path(path): Path<String>) -> Response {
+    match rednec_ui::lookup_web_asset(&path) {
+        Some((content_type, body)) => {
+            ([(header::CONTENT_TYPE, content_type)], body).into_response()
+        }
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 async fn openapi_schema() -> Json<Value> {

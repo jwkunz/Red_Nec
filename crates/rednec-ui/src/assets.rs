@@ -48,11 +48,6 @@ pub const WEB_ASSETS: &[(&str, &str, &str)] = &[
         include_str!("../web/js/viewport3d.js"),
     ),
     (
-        "js/plots_net.js",
-        "application/javascript; charset=utf-8",
-        include_str!("../web/js/plots_net.js"),
-    ),
-    (
         "js/api.js",
         "application/javascript; charset=utf-8",
         include_str!("../web/js/api.js"),
@@ -101,6 +96,41 @@ pub const WEB_ASSETS: &[(&str, &str, &str)] = &[
         "js/tabs/sim_io_post.js",
         "application/javascript; charset=utf-8",
         include_str!("../web/js/tabs/sim_io_post.js"),
+    ),
+    (
+        "js/tabs/vis_calc.js",
+        "application/javascript; charset=utf-8",
+        include_str!("../web/js/tabs/vis_calc.js"),
+    ),
+    (
+        "js/tabs/vis_3d.js",
+        "application/javascript; charset=utf-8",
+        include_str!("../web/js/tabs/vis_3d.js"),
+    ),
+    (
+        "js/tabs/vis_network.js",
+        "application/javascript; charset=utf-8",
+        include_str!("../web/js/tabs/vis_network.js"),
+    ),
+    (
+        "js/plots/cartesian.js",
+        "application/javascript; charset=utf-8",
+        include_str!("../web/js/plots/cartesian.js"),
+    ),
+    (
+        "js/plots/polar.js",
+        "application/javascript; charset=utf-8",
+        include_str!("../web/js/plots/polar.js"),
+    ),
+    (
+        "js/plots/smith.js",
+        "application/javascript; charset=utf-8",
+        include_str!("../web/js/plots/smith.js"),
+    ),
+    (
+        "js/plots/builder.js",
+        "application/javascript; charset=utf-8",
+        include_str!("../web/js/plots/builder.js"),
     ),
     (
         "js/main.js",

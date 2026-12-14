@@ -1,7 +1,7 @@
 import { state, cx, normalizeProject, emitState } from '../state.js';
 import { logMessage, downloadBlob } from '../console.js';
 import { renderSolveReadouts, populateSParamFreqSelect } from '../api.js';
-import { exportTouchstoneSnp } from '../plots_net.js';
+import { exportTouchstoneSnp } from './vis_network.js';
 
 export function refreshBundleSummary() {
   const setT = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };

@@ -1,8 +1,7 @@
 import { state, WORKFLOW_SUBTABS, DEFAULT_SOLVE_STAGES, onState, updateSolveLockout, undoEdit, redoEdit } from './state.js';
 import { initConsole, logMessage } from './console.js';
 import { initViewport, resizeViewport, draw, resetCamera, updateViewportHud } from './viewport3d.js';
-import { drawPolar, drawSmith, renderNetworkParams, exportTouchstoneSnp } from './plots_net.js';
-import { renderSolverStatus, runInspect, runSolve, runSParams, runMonitors, toggleNearField } from './api.js';
+import { renderSolverStatus, runInspect, runSolve, runSParams, runMonitors } from './api.js';
 import { closeModals, openModal } from './files.js';
 import { initProjectTab, addRecent, triggerFileOpen } from './tabs/project.js';
 import { initModelNecTab, syncNecFromProject } from './tabs/model_nec.js';
@@ -12,12 +11,15 @@ import { initSimMeshTab, syncMeshTabUI } from './tabs/sim_mesh.js';
 import { initSimConfigTab, refreshConfigRunSelectors } from './tabs/sim_config.js';
 import { initSimRunTab } from './tabs/sim_run.js';
 import { initSimIoPostTab, refreshBundleSummary, renderPostMonitors } from './tabs/sim_io_post.js';
+import { renderCalculations } from './tabs/vis_calc.js';
+import { initVis3dTab, renderOverlayMonitorToggles } from './tabs/vis_3d.js';
+import { initVisNetworkTab, renderNetworkParams, exportTouchstoneSnp } from './tabs/vis_network.js';
+import { initPlotBuilder, renderPlotBuilder } from './plots/builder.js';
 
 function resizeVisibleCanvases() {
   resizeViewport();
   if (state.activeWorkflow === 'visualize' && state.activeSubtab.visualize === 'v-plots') {
-    drawPolar();
-    drawSmith();
+    renderPlotBuilder();
   }
   if (state.activeWorkflow === 'visualize' && state.activeSubtab.visualize === 'v-network') {
     renderNetworkParams();
@@ -62,7 +64,9 @@ export function selectSubtab(wf, subId) {
   if (subId === 's-config') refreshConfigRunSelectors();
   if (subId === 's-io') refreshBundleSummary();
   if (subId === 's-post') renderPostMonitors();
-  if (subId === 'v-plots') requestAnimationFrame(() => { drawPolar(); drawSmith(); });
+  if (subId === 'v-calc') renderCalculations();
+  if (subId === 'v-3d') renderOverlayMonitorToggles();
+  if (subId === 'v-plots') requestAnimationFrame(() => renderPlotBuilder());
   if (subId === 'v-network') requestAnimationFrame(() => renderNetworkParams());
   if (showViewport) requestAnimationFrame(() => resizeViewport());
 }
@@ -107,19 +111,6 @@ function wireEvents() {
     el.addEventListener('click', e => { if (e.target === el) closeModals(); });
   });
 
-  document.getElementById('toggle-pattern')?.addEventListener('change', draw);
-  document.getElementById('toggle-currents')?.addEventListener('change', draw);
-  document.getElementById('toggle-nf')?.addEventListener('change', toggleNearField);
-  document.getElementById('phase-slider')?.addEventListener('input', e => {
-    const lbl = document.getElementById('phase-val-lbl');
-    if (lbl) lbl.textContent = e.target.value;
-    draw();
-  });
-
-  document.getElementById('net-matrix-type')?.addEventListener('change', renderNetworkParams);
-  document.getElementById('net-display-fmt')?.addEventListener('change', renderNetworkParams);
-  document.getElementById('net-freq-idx')?.addEventListener('change', renderNetworkParams);
-
   window.addEventListener('resize', resizeVisibleCanvases);
 }
 
@@ -129,27 +120,41 @@ onState('projectChanged', () => {
     syncNecFromProject();
   }
   draw();
-  drawPolar();
-  drawSmith();
+  if (state.activeWorkflow === 'visualize' && state.activeSubtab.visualize === 'v-plots') {
+    renderPlotBuilder();
+  }
 });
 onState('variablesChanged', () => refreshConfigRunSelectors());
 onState('freqChanged', () => refreshConfigRunSelectors());
+onState('prefsChanged', () => {
+  renderCalculations();
+  if (state.activeWorkflow === 'visualize' && state.activeSubtab.visualize === 'v-plots') {
+    renderPlotBuilder();
+  }
+});
 onState('projectLoaded', proj => addRecent(proj));
 onState('navigate', ({ wf, sub }) => selectWorkflow(wf, sub));
 onState('simCleared', () => {
+  renderCalculations();
   renderNetworkParams();
+  renderOverlayMonitorToggles();
   refreshBundleSummary();
   renderPostMonitors();
+  renderPlotBuilder();
   renderSolverStatus({ status: 'queued', progress: 0, message: 'Idle', stages: DEFAULT_SOLVE_STAGES, elapsed_secs: 0, eta_secs: null });
 });
 onState('simUpdated', () => {
+  renderCalculations();
   refreshBundleSummary();
   renderPostMonitors();
+  renderOverlayMonitorToggles();
   renderNetworkParams();
+  renderPlotBuilder();
 });
 onState('monitorsEvaluated', () => {
   renderElementTree();
   renderPostMonitors();
+  renderOverlayMonitorToggles();
 });
 
 initViewport();
@@ -162,9 +167,13 @@ initSimMeshTab();
 initSimConfigTab();
 initSimRunTab();
 initSimIoPostTab();
+initVis3dTab();
+initVisNetworkTab();
+initPlotBuilder();
 wireEvents();
 updateViewportHud();
 renderInspector();
+renderCalculations();
 updateSolveLockout();
 selectWorkflow('model', 'm-editor');
 logMessage('info', 'Red_Nec Studio ready (run Inspect to unlock Solve)');

@@ -1,64 +1,5 @@
-import { state, cx } from './state.js';
-import { logMessage, downloadBlob } from './console.js';
-
-export function drawPolar() {
-  const c = document.getElementById('polar-canvas');
-  if (!c || !c.clientWidth) return;
-  c.width = c.clientWidth || 300;
-  c.height = c.clientHeight || 170;
-  const g = c.getContext('2d');
-  g.fillStyle = '#0b0a0a';
-  g.fillRect(0, 0, c.width, c.height);
-  const cx0 = c.width / 2, cy = c.height / 2, R = Math.min(cx0, cy) * 0.84;
-  g.strokeStyle = '#3b271e';
-  for (let k = 1; k <= 3; k++) {
-    g.beginPath();
-    g.arc(cx0, cy, R * k / 3, 0, Math.PI * 2);
-    g.stroke();
-  }
-  if (!state.lastFarField) return;
-  const cut = state.lastFarField.points.filter(p => Math.abs(p.phi_deg) < 1e-3);
-  const maxG = state.lastFarField.peak_gain_dbi || 0, minG = maxG - 30;
-  g.strokeStyle = '#dc2626';
-  g.lineWidth = 2;
-  g.beginPath();
-  cut.forEach((pt, idx) => {
-    const r = R * Math.max(0, Math.min(1, (pt.gain_total_dbi - minG) / 30));
-    const a = pt.theta_deg * Math.PI / 180;
-    const x = cx0 + r * Math.sin(a), y = cy - r * Math.cos(a);
-    if (idx === 0) g.moveTo(x, y); else g.lineTo(x, y);
-  });
-  g.stroke();
-}
-
-export function drawSmith() {
-  const c = document.getElementById('smith-canvas');
-  if (!c || !c.clientWidth) return;
-  c.width = c.clientWidth || 300;
-  c.height = c.clientHeight || 170;
-  const g = c.getContext('2d');
-  g.fillStyle = '#0b0a0a';
-  g.fillRect(0, 0, c.width, c.height);
-  const cx0 = c.width / 2, cy = c.height / 2, R = Math.min(cx0, cy) * 0.84;
-  g.strokeStyle = '#583828';
-  g.beginPath(); g.arc(cx0, cy, R, 0, Math.PI * 2); g.stroke();
-  g.strokeStyle = '#3b271e';
-  g.beginPath(); g.moveTo(cx0 - R, cy); g.lineTo(cx0 + R, cy); g.stroke();
-  g.setLineDash([4, 3]);
-  g.strokeStyle = '#c81414';
-  g.beginPath(); g.arc(cx0, cy, R / 3, 0, Math.PI * 2); g.stroke();
-  g.setLineDash([]);
-  if (!state.lastSweep || !state.lastSweep.points.length) return;
-  g.strokeStyle = '#f2e2c4';
-  g.lineWidth = 2;
-  g.beginPath();
-  state.lastSweep.points.forEach((pt, idx) => {
-    const gm = cx(pt.gamma);
-    const x = cx0 + R * gm.re, y = cy - R * gm.im;
-    if (idx === 0) g.moveTo(x, y); else g.lineTo(x, y);
-  });
-  g.stroke();
-}
+import { state, cx, emitState } from '../state.js';
+import { logMessage, downloadBlob } from '../console.js';
 
 export function exportTouchstoneSnp() {
   if (!state.lastSParams || !state.lastTouchstone) {
@@ -77,9 +18,13 @@ export function selectNetCell(r, c) {
     const n = state.lastSParams.n_ports;
     state.lastSweep = {
       z0_ohm: state.lastSParams.z0_ohms[r] || 50,
-      points: state.lastSParams.points.map(p => ({ frequency_mhz: p.frequency_mhz, gamma: p.s_matrix[r * n + c] }))
+      points: state.lastSParams.points.map(p => {
+        const s = cx(p.s_matrix[r * n + c]);
+        const m = Math.min(0.9999, Math.hypot(s.re, s.im));
+        return { frequency_mhz: p.frequency_mhz, gamma: p.s_matrix[r * n + c], swr: (1 + m) / (1 - m) };
+      })
     };
-    drawSmith();
+    emitState('simUpdated');
   }
 }
 
@@ -87,11 +32,11 @@ export function drawSParamChart() {
   const c = document.getElementById('sparam-canvas');
   if (!c || !c.clientWidth) return;
   c.width = c.clientWidth || 300;
-  c.height = c.clientHeight || 130;
+  c.height = c.clientHeight || 160;
   const g = c.getContext('2d');
   g.fillStyle = '#0b0a0a';
   g.fillRect(0, 0, c.width, c.height);
-  const pad = 22, w = Math.max(10, c.width - pad * 2), h = Math.max(10, c.height - pad * 2);
+  const pad = 26, w = Math.max(10, c.width - pad * 2), h = Math.max(10, c.height - pad * 2);
   g.strokeStyle = '#3b271e';
   g.strokeRect(pad, pad, w, h);
   for (let db = -10; db >= -30; db -= 10) {
@@ -202,4 +147,10 @@ export function renderNetworkParams() {
   wrap.innerHTML = '';
   wrap.appendChild(table);
   drawSParamChart();
+}
+
+export function initVisNetworkTab() {
+  document.getElementById('net-matrix-type')?.addEventListener('change', renderNetworkParams);
+  document.getElementById('net-display-fmt')?.addEventListener('change', renderNetworkParams);
+  document.getElementById('net-freq-idx')?.addEventListener('change', renderNetworkParams);
 }

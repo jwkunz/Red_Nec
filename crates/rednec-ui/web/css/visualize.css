@@ -1,13 +1,33 @@
-.net-controls { display: flex; gap: 4px; margin-bottom: 6px; }
-.net-controls select { padding: 3px 6px; font-size: 11px; flex: 1; }
-.net-matrix-wrap { overflow-x: auto; background: var(--bg-primary); border: 1px solid var(--border-umber); border-radius: 6px; padding: 4px; }
-.net-matrix { width: 100%; border-collapse: collapse; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 10px; }
-.net-matrix th { color: var(--text-muted); padding: 3px 4px; text-align: center; border-bottom: 1px solid var(--border-umber); font-weight: 600; }
-.net-matrix td { padding: 4px 5px; text-align: center; border: 1px solid rgba(59,39,30,0.45); cursor: pointer; transition: outline 0.12s ease; }
+.net-controls { display: flex; gap: 6px; margin-bottom: 8px; }
+.net-controls select { padding: 4px 6px; font-size: 11px; flex: 1; }
+.net-matrix-wrap { overflow-x: auto; background: var(--bg-primary); border: 1px solid var(--border-umber); border-radius: 6px; padding: 6px; }
+.net-matrix { width: 100%; border-collapse: collapse; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 11px; }
+.net-matrix th { color: var(--text-muted); padding: 4px 6px; text-align: center; border-bottom: 1px solid var(--border-umber); font-weight: 600; }
+.net-matrix td { padding: 5px 6px; text-align: center; border: 1px solid rgba(59,39,30,0.45); cursor: pointer; transition: outline 0.12s ease; }
 .net-matrix td:hover { outline: 1px solid var(--text-primary); }
 .net-matrix td.selected-cell { outline: 2px solid #f2e2c4; }
 .net-cell-val { display: block; color: var(--text-primary); font-weight: 600; }
 .net-cell-sub { display: block; font-size: 9px; color: var(--text-secondary); }
-.net-meta { display: flex; justify-content: space-between; font-size: 10px; color: var(--text-muted); margin-top: 5px; font-family: ui-monospace, SFMono-Regular, monospace; }
-.plot-box { background: var(--bg-primary); border: 1px solid var(--border-umber); border-radius: 6px; padding: 6px; margin-top: 6px; }
+.net-meta { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-muted); margin-top: 6px; font-family: ui-monospace, SFMono-Regular, monospace; }
+.plot-box { background: var(--bg-primary); border: 1px solid var(--border-umber); border-radius: 6px; padding: 6px; margin-top: 8px; }
 .plot-canvas { width: 100%; height: 170px; display: block; }
+
+/* Interactive 2D Plot Builder */
+.plot2d-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; background: var(--bg-surface); border: 1px solid var(--border-umber); border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; }
+.plot2d-presets { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.plot2d-presets button { padding: 5px 10px; font-size: 11px; }
+.plot2d-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(430px, 1fr)); gap: 12px; }
+.plot2d-card { background: var(--bg-surface); border: 1px solid var(--border-umber); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.plot2d-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; border-bottom: 1px solid var(--border-umber); padding-bottom: 6px; }
+.plot2d-title { font-size: 12px; font-weight: 700; color: var(--text-primary); text-transform: uppercase; letter-spacing: 0.05em; }
+.plot2d-actions { display: flex; gap: 4px; align-items: center; }
+.plot2d-actions button { padding: 2px 6px; font-size: 10px; }
+.plot2d-controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 11px; }
+.plot2d-controls select { padding: 3px 6px; font-size: 11px; }
+.plot2d-controls label { display: inline-flex; align-items: center; gap: 4px; color: var(--text-secondary); }
+.plot2d-canvas-wrap { position: relative; background: #0a0909; border: 1px solid var(--border-umber); border-radius: 6px; overflow: hidden; }
+.plot2d-canvas { width: 100%; height: 240px; display: block; cursor: crosshair; }
+.plot2d-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 11px; font-family: ui-monospace, SFMono-Regular, monospace; color: var(--text-secondary); min-height: 18px; }
+.plot2d-legend { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.plot2d-swatch { display: inline-block; width: 10px; height: 3px; border-radius: 2px; margin-right: 4px; vertical-align: middle; }
+.plot2d-readout { color: var(--text-primary); text-align: right; white-space: nowrap; }

@@ -1,7 +1,8 @@
 import { state, cx, DEFAULT_SOLVE_STAGES, normalizeProject, getUnlockedParameters, updateSolveLockout, syncFreq, emitState } from './state.js';
 import { logMessage } from './console.js';
 import { draw } from './viewport3d.js';
-import { drawPolar, drawSmith, renderNetworkParams } from './plots_net.js';
+import { renderCalculations } from './tabs/vis_calc.js';
+import { renderNetworkParams } from './tabs/vis_network.js';
 
 export function fmtDuration(sec) {
   if (sec === null || sec === undefined || !Number.isFinite(sec)) return '--';
@@ -39,28 +40,7 @@ export function renderSolverStatus(status) {
 }
 
 export function renderSolveReadouts() {
-  const setT = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
-  const r = state.lastSolve;
-  if (r) {
-    const z = cx((r.feedpoints && r.feedpoints[0] && r.feedpoints[0].impedance) || [0, 0]);
-    const z0 = state.prefs.z0 || 50;
-    setT('res-z', `${z.re.toFixed(2)} ${z.im >= 0 ? '+' : '-'} j${Math.abs(z.im).toFixed(2)} Ω`);
-    const denom = (z.re + z0) ** 2 + z.im ** 2 || 1e-12;
-    const gr = ((z.re - z0) * (z.re + z0) + z.im * z.im) / denom;
-    const gi = (2 * z0 * z.im) / denom;
-    const g = Math.min(0.9999, Math.hypot(gr, gi));
-    setT('res-swr', ((1 + g) / (1 - g)).toFixed(2));
-    if (typeof r.input_power_watts === 'number') setT('res-pin', `${r.input_power_watts.toExponential(2)} W`);
-    setT('res-backend', `${r.backend} / ${r.precision}`);
-    setT('res-res', r.linear_residual.toExponential(2));
-  }
-  if (state.lastFarField) {
-    const ff = state.lastFarField;
-    setT('res-gain', `${ff.peak_gain_dbi.toFixed(2)} dBi`);
-    setT('res-peak-dir', `${ff.peak_theta_deg.toFixed(0)}°, ${ff.peak_phi_deg.toFixed(0)}°`);
-    setT('res-eff', `${(ff.radiation_efficiency * 100).toFixed(1)}%`);
-    setT('res-prad', `${ff.radiated_power_watts.toExponential(2)} W`);
-  }
+  renderCalculations();
 }
 
 export function populateSParamFreqSelect() {
@@ -203,7 +183,6 @@ export async function runSolve() {
     logMessage('ok', `Solve complete: Z=${z.re.toFixed(1)}${z.im >= 0 ? '+' : '-'}j${Math.abs(z.im).toFixed(1)} Ω, SWR ${swr}`);
     emitState('simUpdated');
     draw();
-    drawPolar();
   } else if (jr && jr.status === 'cancelled') {
     logMessage('warn', 'Solve cancelled');
   } else if (jr && jr.status === 'failed') {
@@ -229,7 +208,6 @@ export async function runSweep(z0Override) {
   if (jr && jr.status === 'completed') {
     state.lastSweep = jr.output.result;
     emitState('simUpdated');
-    drawSmith();
     logMessage('ok', `Sweep complete (${state.lastSweep.points.length} pts)`);
   } else if (jr && jr.status === 'cancelled') {
     logMessage('warn', 'Sweep cancelled');
@@ -254,7 +232,6 @@ export async function runParameterSweep(paramName, start, end, count, z0Override
   if (jr && jr.status === 'completed') {
     state.lastSweep = jr.output.result;
     emitState('simUpdated');
-    drawSmith();
     const best = state.lastSweep.points.reduce((a, b) => a.swr < b.swr ? a : b);
     logMessage('ok', `Parameter sweep complete (${state.lastSweep.points.length} pts, min SWR ${best.swr.toFixed(2)} at ${paramName}=${best.param_value.toFixed(4)})`);
   } else if (jr && jr.status === 'cancelled') {
@@ -295,7 +272,6 @@ export async function runSParams() {
           return { frequency_mhz: p.frequency_mhz, gamma: p.s_matrix[0], swr: (1 + m) / (1 - m) };
         })
       };
-      drawSmith();
       const s11 = cx(res.points[0].s_matrix[0]);
       const s11Db = (20 * Math.log10(Math.max(1e-9, Math.hypot(s11.re, s11.im)))).toFixed(2);
       let msg = `${n}-port S-params extracted (${res.points.length} freqs): S11=${s11Db} dB`;
@@ -356,7 +332,7 @@ export async function runMonitors() {
     const o = entry.output;
     if (o.kind === 'near_field_slice' || o.kind === 'near_field_box') logMessage('ok', `Monitor '${o.name}': max E=${o.max_e_v_per_m.toFixed(2)} V/m, max S=${o.max_power_density_w_per_m2.toFixed(2)} W/m² (${o.exceeding_exposure_count} pts >= limit)`);
     else if (o.kind === 'near_field_point') logMessage('ok', `Probe '${o.name}': |E|=${o.point.e_mag_v_per_m.toFixed(3)} V/m, |H|=${o.point.h_mag_a_per_m.toExponential(2)} A/m`);
-    else if (o.kind === 'far_field_cut' || o.kind === 'far_field_sphere') { state.lastFarField = o.grid; renderSolveReadouts(); drawPolar(); logMessage('ok', `Monitor '${o.name}': peak gain ${o.grid.peak_gain_dbi.toFixed(2)} dBi`); }
+    else if (o.kind === 'far_field_cut' || o.kind === 'far_field_sphere') { state.lastFarField = o.grid; renderSolveReadouts(); logMessage('ok', `Monitor '${o.name}': peak gain ${o.grid.peak_gain_dbi.toFixed(2)} dBi`); }
     else if (o.kind === 'rcs') logMessage('ok', `RCS '${o.name}': peak ${o.peak_rcs_dbsm.toFixed(2)} dBsm (${o.angles_deg.length} angles)`);
     else if (o.kind === 'current') logMessage('ok', `Current '${o.name}': ${o.segments.length} segs, max |I|=${o.max_current_amps.toExponential(3)} A`);
   });

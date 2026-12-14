@@ -202,6 +202,7 @@ export function savePreferences() {
   localStorage.setItem('rednec_prefs', JSON.stringify(state.prefs));
   syncPreferencesForm();
   updateViewportHud();
+  emitState('prefsChanged');
   draw();
   logMessage('ok', 'Preferences saved');
 }

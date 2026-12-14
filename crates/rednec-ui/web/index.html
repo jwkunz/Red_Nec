@@ -124,6 +124,10 @@
             <label class="field-label">Current Animation Phase (<span id="phase-val-lbl">0</span>&deg;)</label>
             <input id="phase-slider" type="range" min="0" max="360" value="0" style="width:100%"/>
           </div>
+          <div class="card">
+            <div class="panel-title"><span>Evaluated Field Monitors</span><button data-action="monitors">Evaluate</button></div>
+            <div id="overlay-monitor-list"><div class="tree-empty">No evaluated monitors</div></div>
+          </div>
         </div>
       </section>
     </aside>
@@ -381,6 +385,7 @@
             <div class="panel-title"><span>Feedpoint Analysis</span></div>
             <div class="metric"><span>Impedance Z</span><strong id="res-z">--</strong></div>
             <div class="metric"><span>SWR (<span id="z0-label">50</span> &Omega;)</span><strong id="res-swr">--</strong></div>
+            <div class="metric"><span>Return Loss</span><strong id="res-rl">--</strong></div>
             <div class="metric"><span>Input Power</span><strong id="res-pin">--</strong></div>
             <div class="metric"><span>Backend / Prec</span><strong id="res-backend">--</strong></div>
             <div class="metric"><span>Residual</span><strong id="res-res">--</strong></div>
@@ -389,20 +394,29 @@
             <div class="panel-title"><span>Pattern Analysis</span></div>
             <div class="metric"><span>Peak Gain</span><strong id="res-gain">--</strong></div>
             <div class="metric"><span>Peak (&theta;, &phi;)</span><strong id="res-peak-dir">--</strong></div>
+            <div class="metric"><span>HPBW (-3 dB)</span><strong id="res-hpbw">--</strong></div>
+            <div class="metric"><span>Front-to-Back</span><strong id="res-fb">--</strong></div>
             <div class="metric"><span>Efficiency</span><strong id="res-eff">--</strong></div>
             <div class="metric"><span>Radiated Power</span><strong id="res-prad">--</strong></div>
           </div>
         </div>
       </div>
 
-      <!-- Visualize -> 2D Line Plots -->
+      <!-- Visualize -> 2D Line Plots (Interactive Plot Builder) -->
       <div class="sub-view hidden" id="view-v-plots">
-        <div class="card" id="pane-plots">
-          <div class="panel-title"><span>2D Line Plots</span></div>
-          <div class="card-grid">
-            <div class="plot-box"><div style="font-size:11px;color:var(--text-muted);margin-bottom:4px;">2D Polar Cut (Elevation)</div><canvas id="polar-canvas" class="plot-canvas"></canvas></div>
-            <div class="plot-box"><div style="font-size:11px;color:var(--text-muted);margin-bottom:4px;">Smith Chart &amp; SWR Sweep</div><canvas id="smith-canvas" class="plot-canvas"></canvas></div>
+        <div id="pane-plots">
+          <div class="plot2d-toolbar">
+            <div class="plot2d-presets">
+              <span style="font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.06em;font-weight:700;margin-right:4px">Plot Builder</span>
+              <button id="btn-plot-add-swr">+ SWR</button>
+              <button id="btn-plot-add-sparam">+ |S_ij|</button>
+              <button id="btn-plot-add-imp">+ Impedance R/X</button>
+              <button id="btn-plot-add-polar">+ Polar Cut</button>
+              <button id="btn-plot-add-smith">+ Smith Chart</button>
+            </div>
+            <button id="btn-plot-reset">Reset Layout</button>
           </div>
+          <div class="plot2d-grid" id="plot2d-grid"></div>
         </div>
       </div>
 

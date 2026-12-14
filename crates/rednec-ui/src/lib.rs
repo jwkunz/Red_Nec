@@ -106,7 +106,13 @@ mod tests {
         assert!(html.contains("btn-export-snp"));
         assert!(html.contains("pane-pattern-analysis"));
         assert!(html.contains("Pattern Analysis"));
+        assert!(html.contains("res-hpbw"));
+        assert!(html.contains("res-fb"));
+        assert!(html.contains("overlay-monitor-list"));
         assert!(html.contains("pane-plots"));
+        assert!(html.contains("plot2d-grid"));
+        assert!(html.contains("btn-plot-add-swr"));
+        assert!(html.contains("btn-plot-add-smith"));
         assert!(html.contains("pane-messages"));
         assert!(html.contains("btn-inspect"));
         assert!(html.contains("btn-solve"));
@@ -180,6 +186,12 @@ mod tests {
         assert!(combined_js.contains("applyGroundSettings"));
         assert!(combined_js.contains("cancelActiveJob"));
         assert!(combined_js.contains("saveResultBundle"));
+        assert!(combined_js.contains("renderCalculations"));
+        assert!(combined_js.contains("renderOverlayMonitorToggles"));
+        assert!(combined_js.contains("initPlotBuilder"));
+        assert!(combined_js.contains("exportCartesianSvg"));
+        assert!(combined_js.contains("exportPolarSvg"));
+        assert!(combined_js.contains("exportSmithSvg"));
         assert!(combined_js.contains("toggleVariableLock"));
         assert!(combined_js.contains("/api/v1/jobs/param-sweep"));
         assert!(combined_js.contains("evalExprLocal"));

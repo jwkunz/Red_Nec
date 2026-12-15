@@ -80,11 +80,12 @@ export const WORKFLOW_SUBTABS = {
     { id: 'm-editor', label: 'Interactive Editor' }
   ],
   simulate: [
-    { id: 's-mesh', label: 'Meshing Generation' },
-    { id: 's-config', label: 'Configure Runs' },
-    { id: 's-run', label: 'Run and Monitor' },
-    { id: 's-io', label: 'Load / Save' },
-    { id: 's-post', label: 'Post Processing' }
+    { id: 's-mesh', label: 'Mesh Generation' },
+    { id: 's-settings', label: 'Simulation Settings' },
+    { id: 's-batch-create', label: 'Batch Creation' },
+    { id: 's-batch-exec', label: 'Batch Execution' },
+    { id: 's-post', label: 'Post Processing' },
+    { id: 's-io', label: 'Results I/O' }
   ],
   visualize: [
     { id: 'v-calc', label: 'Calculations' },
@@ -106,6 +107,12 @@ export const state = {
   currentProjectId: null,
   activeJobId: null,
   inspectPassed: false,
+  batchQueue: [],
+  batchRunning: false,
+  batchCancelRequested: false,
+  batchLog: [],
+  optConvergence: [],
+  lastOptimization: null,
   editingElementIdx: -1,
   editingExcitationIdx: -1,
   editingVariableName: null,
@@ -124,7 +131,7 @@ export const state = {
     status: true
   },
   prefs: Object.assign(
-    { z0: 50, precision: 'strict_f64', projection: 'orthographic', axisAlpha: 0.28, showGrid: true, showAxes: true },
+    { z0: 50, precision: 'strict_f64', includeFarField: true, optPrecision: 'fast_f32', projection: 'orthographic', axisAlpha: 0.28, showGrid: true, showAxes: true },
     loadStoredPrefs()
   ),
   currentProject: {
@@ -183,11 +190,11 @@ export function getUnlockedParameters() {
 export function updateSolveLockout() {
   const locked = !state.inspectPassed;
   const tip = locked ? 'Run Inspect with 0 warnings and 0 errors to unlock Solve' : '';
-  ['btn-solve', 'btn-sweep', 'btn-sparams', 'btn-extract-sparams', 'btn-run-solve', 'btn-run-sweep', 'btn-run-sparams', 'btn-run-monitors'].forEach(id => {
+  ['btn-extract-sparams', 'btn-batch-add-run', 'btn-batch-execute', 'btn-exec-run'].forEach(id => {
     const el = document.getElementById(id);
     if (el) {
-      el.disabled = locked;
-      el.title = tip;
+      el.disabled = locked || state.batchRunning;
+      el.title = state.batchRunning ? 'Batch execution in progress' : tip;
     }
   });
   const ms = document.getElementById('mesh-inspect-status');
@@ -241,6 +248,8 @@ export function clearSimulationData() {
   state.monitorVisible = {};
   state.lastSParams = null;
   state.lastTouchstone = null;
+  state.optConvergence = [];
+  state.lastOptimization = null;
   state.selectedNetCell = [0, 0];
   state.selectedPortIndices = new Set();
   state.inspectPassed = false;

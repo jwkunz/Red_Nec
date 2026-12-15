@@ -13,15 +13,15 @@ html, body { margin: 0; padding: 0; height: 100%; background: var(--bg-primary);
 .wf-tab { background: transparent; border: 1px solid transparent; border-bottom: 2px solid transparent; color: var(--text-secondary); padding: 8px 14px; border-radius: 6px 6px 0 0; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .wf-tab:hover { color: var(--text-primary); background: var(--bg-elevated); }
 .wf-tab.active { color: var(--text-primary); background: var(--bg-surface); border-color: var(--border-umber); border-bottom-color: var(--accent-crimson-hover); }
-.quick-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 
 /* Sub-tab Ribbon */
 .subtab-bar { background: var(--bg-surface); border-bottom: 1px solid var(--border-umber); display: flex; align-items: center; justify-content: space-between; padding: 0 14px; gap: 8px; overflow-x: auto; user-select: none; }
-.subtab-list { display: flex; align-items: center; gap: 4px; }
+.subtab-list { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-left: auto; }
 .sub-tab { background: transparent; border: 1px solid transparent; color: var(--text-secondary); padding: 5px 12px; border-radius: 5px; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .sub-tab:hover { color: var(--text-primary); background: var(--bg-elevated); }
 .sub-tab.active { background: var(--accent-crimson-pressed); border-color: var(--accent-crimson-hover); color: var(--text-primary); }
 .subtab-actions { display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
+.model-tab-actions { display: flex; gap: 6px; align-items: center; }
 .subtab-actions button { padding: 4px 8px; font-size: 11px; }
 
 /* Main Workspace */

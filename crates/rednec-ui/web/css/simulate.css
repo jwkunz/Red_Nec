@@ -15,3 +15,24 @@
 .util-fill.gpu { background: #d89140; }
 .util-fill.ram { background: #f2e2c4; }
 .util-sub { font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Batch Queue, Execution Log & Convergence Plot */
+.batch-list { display: flex; flex-direction: column; gap: 6px; max-height: 320px; overflow-y: auto; }
+.batch-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 9px; background: var(--bg-elevated); border: 1px solid var(--border-umber); border-radius: 6px; font-size: 12px; }
+.batch-item-main { flex: 1; min-width: 0; overflow: hidden; }
+.batch-item-sub { display: block; font-size: 11px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
+.batch-item-actions { display: flex; gap: 4px; flex-shrink: 0; }
+.batch-item-actions button { padding: 2px 6px; font-size: 11px; }
+.batch-badge { display: inline-block; font-size: 9px; font-weight: 700; text-transform: uppercase; padding: 1px 6px; border-radius: 3px; margin-right: 6px; letter-spacing: 0.04em; }
+.batch-queued { background: #3b271e; color: #f2e2c4; }
+.batch-running { background: #d97706; color: #0b0a0a; }
+.batch-completed { background: #166534; color: #dcfce7; }
+.batch-failed { background: #991b1b; color: #fee2e2; }
+.batch-cancelled { background: #44403c; color: #d6d3d1; }
+.batch-log { background: var(--bg-primary); border: 1px solid var(--border-umber); border-radius: 6px; padding: 8px 10px; height: 220px; overflow-y: auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; line-height: 1.5; }
+.batch-log-entry { padding: 2px 0; border-bottom: 1px solid rgba(59,39,30,0.35); word-break: break-word; }
+.batch-log-entry:last-child { border-bottom: none; }
+.conv-canvas-wrap { background: #0a0909; border: 1px solid var(--border-umber); border-radius: 6px; overflow: hidden; }
+.conv-canvas { width: 100%; height: 200px; display: block; }
+.conv-legend { display: flex; gap: 16px; margin-top: 6px; font-size: 11px; color: var(--text-secondary); font-family: ui-monospace, SFMono-Regular, monospace; }
+.conv-swatch { display: inline-block; width: 12px; height: 3px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }

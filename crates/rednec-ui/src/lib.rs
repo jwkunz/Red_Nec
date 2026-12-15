@@ -55,6 +55,10 @@ mod tests {
         assert!(html.contains("data-wf=\"visualize\""));
         assert!(html.contains("Project Management"));
         assert!(html.contains("subtab-bar"));
+        assert!(
+            html.find("subtab-actions").expect("subtab-actions")
+                < html.find("subtab-list").expect("subtab-list")
+        );
         assert!(html.contains("view-p-files"));
         assert!(html.contains("view-p-prefs"));
         assert!(html.contains("view-p-help"));
@@ -66,12 +70,40 @@ mod tests {
         assert!(html.contains("view-m-editor"));
         assert!(html.contains("view-s-mesh"));
         assert!(html.contains("mesh-ground-type"));
-        assert!(html.contains("view-s-config"));
-        assert!(html.contains("sw-mode"));
+        assert!(html.contains("view-s-settings"));
+        assert!(html.contains("pane-network-config"));
+        assert!(html.contains("Network Configuration"));
+        assert!(html.contains("net-cfg-z0"));
+        assert!(html.contains("pane-solver-settings"));
+        assert!(html.contains("sim-precision"));
+        assert!(html.contains("view-s-batch-create"));
+        assert!(html.contains("batch-job-type"));
+        assert!(html.contains("batch-queue-list"));
+        assert!(html.contains("sw-range-mode"));
+        assert!(html.contains("sw-spacing-mode"));
+        assert!(html.contains("sw-stop"));
+        assert!(html.contains("sw-center"));
+        assert!(html.contains("sw-span"));
+        assert!(html.contains("sw-step"));
+        assert!(html.contains("sw-count"));
+        assert!(html.contains("sw-summary"));
+        assert!(!html.contains("sw-z0"));
         assert!(html.contains("opt-alg"));
-        assert!(html.contains("view-s-run"));
+        assert!(html.contains("view-s-batch-exec"));
+        assert!(html.contains("btn-exec-run"));
         assert!(html.contains("btn-cancel-job"));
+        assert!(html.contains("batch-exec-log"));
+        assert!(html.contains("opt-convergence-canvas"));
+        assert!(!html.contains("view-s-config"));
+        assert!(!html.contains("view-s-run"));
         assert!(html.contains("view-s-io"));
+        assert!(html.contains("pane-engineering-exports"));
+        assert!(
+            html.find("view-s-io").expect("view-s-io")
+                < html
+                    .find("pane-engineering-exports")
+                    .expect("pane-engineering-exports")
+        );
         assert!(html.contains("bundle-open-input"));
         assert!(html.contains("view-s-post"));
         assert!(html.contains("post-monitor-list"));
@@ -114,8 +146,14 @@ mod tests {
         assert!(html.contains("btn-plot-add-swr"));
         assert!(html.contains("btn-plot-add-smith"));
         assert!(html.contains("pane-messages"));
-        assert!(html.contains("btn-inspect"));
-        assert!(html.contains("btn-solve"));
+        assert!(!html.contains("quick-actions"));
+        assert!(!html.contains("btn-inspect"));
+        assert!(!html.contains("btn-solve"));
+        assert!(html.contains("model-tab-actions"));
+        assert!(html.contains("btn-undo"));
+        assert!(html.contains("btn-redo"));
+        assert!(!html.contains("btn-sparams"));
+        assert!(!html.contains("btn-run-solve"));
         assert!(html.contains("solver-stage-bar"));
         assert!(html.contains("solver-eta"));
         assert!(html.contains("cpu-bar"));
@@ -185,6 +223,17 @@ mod tests {
         assert!(combined_js.contains("applyNecFromEditor"));
         assert!(combined_js.contains("applyGroundSettings"));
         assert!(combined_js.contains("cancelActiveJob"));
+        assert!(combined_js.contains("resolveSweepSpec"));
+        assert!(combined_js.contains("updateNetworkZ0"));
+        assert!(combined_js.contains("addCurrentJobToBatch"));
+        assert!(combined_js.contains("executeBatch"));
+        assert!(combined_js.contains("drawConvergencePlot"));
+        assert!(combined_js.contains("optimizer_iteration"));
+        assert!(combined_js.contains("Mesh Generation"));
+        assert!(combined_js.contains("Simulation Settings"));
+        assert!(combined_js.contains("Batch Creation"));
+        assert!(combined_js.contains("Batch Execution"));
+        assert!(combined_js.contains("Results I/O"));
         assert!(combined_js.contains("saveResultBundle"));
         assert!(combined_js.contains("renderCalculations"));
         assert!(combined_js.contains("renderOverlayMonitorToggles"));

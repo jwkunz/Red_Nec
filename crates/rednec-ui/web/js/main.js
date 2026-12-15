@@ -8,8 +8,9 @@ import { initModelNecTab, syncNecFromProject } from './tabs/model_nec.js';
 import { initModelVarsTab, renderVariablesPanel } from './tabs/model_vars.js';
 import { initModelEditorTab, renderElementTree, openPrimitiveWizard } from './tabs/model_editor.js';
 import { initSimMeshTab, syncMeshTabUI } from './tabs/sim_mesh.js';
-import { initSimConfigTab, refreshConfigRunSelectors } from './tabs/sim_config.js';
-import { initSimRunTab } from './tabs/sim_run.js';
+import { initSimSettingsTab, syncSimSettingsUI } from './tabs/sim_settings.js';
+import { initSimBatchCreateTab, refreshBatchCreationUI, renderBatchQueue } from './tabs/sim_batch_create.js';
+import { initSimBatchExecTab, renderBatchExecutionLog, drawConvergencePlot } from './tabs/sim_batch_exec.js';
 import { initSimIoPostTab, refreshBundleSummary, renderPostMonitors } from './tabs/sim_io_post.js';
 import { renderCalculations } from './tabs/vis_calc.js';
 import { initVis3dTab, renderOverlayMonitorToggles } from './tabs/vis_3d.js';
@@ -18,6 +19,9 @@ import { initPlotBuilder, renderPlotBuilder } from './plots/builder.js';
 
 function resizeVisibleCanvases() {
   resizeViewport();
+  if (state.activeWorkflow === 'simulate' && state.activeSubtab.simulate === 's-batch-exec') {
+    drawConvergencePlot();
+  }
   if (state.activeWorkflow === 'visualize' && state.activeSubtab.visualize === 'v-plots') {
     renderPlotBuilder();
   }
@@ -52,6 +56,7 @@ export function selectWorkflow(wf, subOverride) {
 export function selectSubtab(wf, subId) {
   state.activeSubtab[wf] = subId;
   document.querySelectorAll('.sub-tab').forEach(b => b.classList.toggle('active', b.dataset.sub === subId));
+  document.getElementById('model-tab-actions')?.classList.toggle('hidden', wf !== 'model');
   const showViewport = (wf === 'model') || (wf === 'visualize' && subId === 'v-3d');
   document.getElementById('left-pane')?.classList.toggle('hidden', !showViewport);
   document.getElementById('pane-viewport')?.classList.toggle('hidden', !showViewport);
@@ -61,7 +66,12 @@ export function selectSubtab(wf, subId) {
   if (target) target.classList.remove('hidden');
   if (subId === 'm-nec-write') syncNecFromProject();
   if (subId === 's-mesh') syncMeshTabUI();
-  if (subId === 's-config') refreshConfigRunSelectors();
+  if (subId === 's-settings') syncSimSettingsUI();
+  if (subId === 's-batch-create') refreshBatchCreationUI();
+  if (subId === 's-batch-exec') {
+    renderBatchExecutionLog();
+    requestAnimationFrame(() => drawConvergencePlot());
+  }
   if (subId === 's-io') refreshBundleSummary();
   if (subId === 's-post') renderPostMonitors();
   if (subId === 'v-calc') renderCalculations();
@@ -77,9 +87,10 @@ function renderInspector() {
   const pmn = document.getElementById('pm-proj-name');
   if (pmn) pmn.value = state.currentProject.name || 'Untitled';
   syncMeshTabUI();
+  syncSimSettingsUI();
   renderVariablesPanel();
   renderElementTree();
-  refreshConfigRunSelectors();
+  refreshBatchCreationUI();
 }
 
 function handleAction(action) {
@@ -124,9 +135,18 @@ onState('projectChanged', () => {
     renderPlotBuilder();
   }
 });
-onState('variablesChanged', () => refreshConfigRunSelectors());
-onState('freqChanged', () => refreshConfigRunSelectors());
+onState('variablesChanged', () => refreshBatchCreationUI());
+onState('freqChanged', () => refreshBatchCreationUI());
+onState('batchChanged', () => {
+  renderBatchQueue();
+  renderBatchExecutionLog();
+  drawConvergencePlot();
+});
+onState('optimizerUpdated', () => {
+  drawConvergencePlot();
+});
 onState('prefsChanged', () => {
+  syncSimSettingsUI();
   renderCalculations();
   if (state.activeWorkflow === 'visualize' && state.activeSubtab.visualize === 'v-plots') {
     renderPlotBuilder();
@@ -141,6 +161,7 @@ onState('simCleared', () => {
   refreshBundleSummary();
   renderPostMonitors();
   renderPlotBuilder();
+  drawConvergencePlot();
   renderSolverStatus({ status: 'queued', progress: 0, message: 'Idle', stages: DEFAULT_SOLVE_STAGES, elapsed_secs: 0, eta_secs: null });
 });
 onState('simUpdated', () => {
@@ -164,8 +185,9 @@ initModelNecTab();
 initModelVarsTab();
 initModelEditorTab();
 initSimMeshTab();
-initSimConfigTab();
-initSimRunTab();
+initSimSettingsTab();
+initSimBatchCreateTab();
+initSimBatchExecTab();
 initSimIoPostTab();
 initVis3dTab();
 initVisNetworkTab();

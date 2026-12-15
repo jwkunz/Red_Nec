@@ -31,21 +31,18 @@
       <button class="wf-tab" data-wf="simulate">Simulate</button>
       <button class="wf-tab" data-wf="visualize">Visualize</button>
     </nav>
-    <div class="quick-actions">
-      <button data-action="undo" title="Undo">Undo</button>
-      <button data-action="redo" title="Redo">Redo</button>
-      <button id="btn-inspect" data-action="inspect">Inspect</button>
-      <button class="primary" id="btn-solve" data-action="solve" disabled>Solve</button>
-    </div>
   </header>
 
   <!-- Sub-Tab Ribbon -->
   <div class="subtab-bar" id="subtab-bar">
-    <div class="subtab-list" id="subtab-list"></div>
     <div class="subtab-actions">
+      <div id="model-tab-actions" class="model-tab-actions">
+        <button id="btn-undo" data-action="undo" title="Undo">Undo</button>
+        <button id="btn-redo" data-action="redo" title="Redo">Redo</button>
+      </div>
       <button data-action="reset-camera">Reset Camera</button>
-      <button id="btn-sparams" data-action="sparams" disabled>S-Params</button>
     </div>
+    <div class="subtab-list" id="subtab-list"></div>
   </div>
 
   <!-- Main Workspace -->
@@ -224,11 +221,11 @@
         </div>
       </div>
 
-      <!-- Simulate -> Meshing Generation -->
+      <!-- Simulate -> Mesh Generation -->
       <div class="sub-view hidden" id="view-s-mesh">
         <div class="card-grid">
           <div class="card" id="pane-freq">
-            <div class="panel-title"><span>Project Frequency (MHz)</span></div>
+            <div class="panel-title"><span>Project Frequency &amp; Ground</span></div>
             <div class="row">
               <div style="flex:1"><label class="field-label">Start (MHz)</label><input id="freq-input" type="number" step="0.1" value="300.0"/></div>
               <div style="flex:1"><label class="field-label">Step (MHz)</label><input id="step-input" type="number" step="0.1" value="5.0"/></div>
@@ -257,67 +254,144 @@
         </div>
       </div>
 
-      <!-- Simulate -> Configure Runs -->
-      <div class="sub-view hidden" id="view-s-config">
+      <!-- Simulate -> Simulation Settings -->
+      <div class="sub-view hidden" id="view-s-settings">
         <div class="card-grid">
-          <div class="card">
-            <div class="panel-title"><span>Sweep Configuration</span><button id="btn-sweep" class="primary" disabled>Run Sweep</button></div>
-            <label class="field-label">Sweep Mode</label>
-            <select id="sw-mode" style="width:100%">
-              <option value="frequency">Frequency Sweep (MHz)</option>
-              <option value="parameter">Unlocked Parameter Sweep</option>
-            </select>
-            <div id="sw-freq-fields">
-              <div class="row">
-                <div style="flex:1"><label class="field-label">Start (MHz)</label><input id="sw-start" type="number" step="0.1" value="300"/></div>
-                <div style="flex:1"><label class="field-label">Step (MHz)</label><input id="sw-step" type="number" step="0.1" value="5"/></div>
-              </div>
-            </div>
-            <div id="sw-param-fields" style="display:none">
-              <label class="field-label">Unlocked Parameter</label>
-              <select id="sw-param-name" style="width:100%"></select>
-              <div class="row">
-                <div style="flex:1"><label class="field-label">Start</label><input id="sw-pstart" type="number" step="0.001"/></div>
-                <div style="flex:1"><label class="field-label">End</label><input id="sw-pend" type="number" step="0.001"/></div>
-              </div>
-            </div>
+          <div class="card" id="pane-network-config">
+            <div class="panel-title"><span>Network Configuration</span></div>
+            <label class="field-label">Reference Impedance Z0 (&Omega;)</label>
+            <input id="net-cfg-z0" type="number" step="1" min="1" value="50" style="width:100%"/>
+            <p style="font-size:11px;color:var(--text-muted);margin:8px 0">Sets the characteristic reference impedance used for sweeps, SWR/return-loss readouts, optimization targets, and Smith chart normalization.</p>
             <div class="row">
-              <div style="flex:1"><label class="field-label">Points</label><input id="sw-count" type="number" min="2" max="500" value="5"/></div>
-              <div style="flex:1"><label class="field-label">Z0 (&Omega;)</label><input id="sw-z0" type="number" step="1" value="50"/></div>
+              <button id="btn-apply-z0-ports" style="flex:1">Apply Z0 to All Ports</button>
             </div>
           </div>
-          <div class="card">
-            <div class="panel-title"><span>Antenna Optimizer (Unlocked Parameters)</span><button class="primary" id="btn-confirm-optimize">Run Optimizer</button></div>
-            <label class="field-label">Algorithm</label>
-            <select id="opt-alg" style="width:100%">
-              <option value="nelder_mead">Nelder-Mead Simplex (Local)</option>
-              <option value="differential_evolution">Differential Evolution (Global)</option>
-              <option value="pso">Particle Swarm Optimization (PSO)</option>
+          <div class="card" id="pane-solver-settings">
+            <div class="panel-title"><span>Solver Precision &amp; Output Options</span></div>
+            <label class="field-label">Primary MoM Solver Precision</label>
+            <select id="sim-precision" style="width:100%">
+              <option value="strict_f64">Strict f64</option>
+              <option value="mixed">Mixed (f32 GPU + f64 refinement)</option>
+              <option value="fast_f32">Fast f32</option>
             </select>
-            <label class="field-label">Unlocked Parameters</label>
-            <div id="opt-unlocked-list" style="max-height:130px;overflow-y:auto;background:var(--bg-primary);border:1px solid var(--border-umber);border-radius:6px;padding:6px;font-size:12px;"></div>
-            <div class="row">
-              <div style="flex:1"><label class="field-label">Iterations</label><input id="opt-iters" type="number" value="15" min="1" max="500"/></div>
-              <div style="flex:1"><label class="field-label">Population</label><input id="opt-pop" type="number" value="8" min="4" max="128"/></div>
-            </div>
+            <label class="field-label">Optimizer Evaluation Precision</label>
+            <select id="sim-opt-precision" style="width:100%">
+              <option value="fast_f32">Fast f32 (Recommended for search)</option>
+              <option value="mixed">Mixed (f32 + f64 refinement)</option>
+              <option value="strict_f64">Strict f64</option>
+            </select>
+            <label style="display:flex;align-items:center;gap:6px;margin-top:10px;font-size:12px"><input id="sim-include-ff" type="checkbox" checked/> Compute 3D Far-Field Pattern on Single Solves</label>
           </div>
         </div>
       </div>
 
-      <!-- Simulate -> Run and Monitor -->
-      <div class="sub-view hidden" id="view-s-run">
-        <div class="card">
-          <div class="panel-title"><span>Execution Controls</span><button id="btn-cancel-job" disabled>Cancel Job</button></div>
-          <div class="row" style="flex-wrap:wrap">
-            <button data-action="inspect">1. Inspect Mesh</button>
-            <button class="primary" id="btn-run-solve" data-action="solve" disabled>2. Run Solve</button>
-            <button id="btn-run-sweep" disabled>Run Frequency Sweep</button>
-            <button id="btn-run-sparams" data-action="sparams" disabled>Extract S-Parameters</button>
-            <button id="btn-run-monitors" data-action="monitors" disabled>Evaluate Field Monitors</button>
+      <!-- Simulate -> Batch Creation -->
+      <div class="sub-view hidden" id="view-s-batch-create">
+        <div class="card-grid">
+          <div class="card" id="pane-batch-builder">
+            <div class="panel-title"><span>Create Batch Job</span></div>
+            <label class="field-label">Job Type</label>
+            <select id="batch-job-type" style="width:100%">
+              <option value="single">Single Frequency Solve</option>
+              <option value="freq_sweep">Frequency Sweep</option>
+              <option value="param_sweep">Unlocked Parameter Sweep</option>
+              <option value="sparams">N-Port S-Parameter Extraction</option>
+              <option value="optimize">Antenna Optimization</option>
+              <option value="monitors">Evaluate Field Monitors</option>
+            </select>
+
+            <div id="batch-single-fields" style="margin-top:6px">
+              <label class="field-label">Solve Frequency (MHz)</label>
+              <input id="batch-single-freq" type="number" step="0.1" value="300.0" style="width:100%"/>
+              <div id="batch-single-ff-row" style="margin-top:8px">
+                <label style="display:flex;align-items:center;gap:6px;font-size:12px"><input id="batch-single-ff" type="checkbox" checked/> Include 3D Far-Field Grid</label>
+              </div>
+            </div>
+
+            <div id="batch-sweep-fields" style="display:none;margin-top:6px">
+              <div id="sw-param-selector" style="display:none">
+                <label class="field-label">Unlocked Parameter</label>
+                <select id="sw-param-name" style="width:100%"></select>
+              </div>
+              <div class="row" style="margin-top:6px">
+                <div style="flex:1">
+                  <label class="field-label">Range Mode</label>
+                  <select id="sw-range-mode">
+                    <option value="start_stop">Start / Stop</option>
+                    <option value="center_span">Center / Span</option>
+                  </select>
+                </div>
+                <div style="flex:1">
+                  <label class="field-label">Sampling Mode</label>
+                  <select id="sw-spacing-mode">
+                    <option value="points">Number of Points</option>
+                    <option value="step">Step Size</option>
+                  </select>
+                </div>
+              </div>
+              <div id="sw-range-start-stop">
+                <div class="row">
+                  <div style="flex:1"><label class="field-label">Start <span class="sw-unit-lbl">(MHz)</span></label><input id="sw-start" type="number" step="any" value="300"/></div>
+                  <div style="flex:1"><label class="field-label">Stop <span class="sw-unit-lbl">(MHz)</span></label><input id="sw-stop" type="number" step="any" value="320"/></div>
+                </div>
+              </div>
+              <div id="sw-range-center-span" style="display:none">
+                <div class="row">
+                  <div style="flex:1"><label class="field-label">Center <span class="sw-unit-lbl">(MHz)</span></label><input id="sw-center" type="number" step="any" value="310"/></div>
+                  <div style="flex:1"><label class="field-label">Span <span class="sw-unit-lbl">(MHz)</span></label><input id="sw-span" type="number" step="any" min="0" value="20"/></div>
+                </div>
+              </div>
+              <div id="sw-spacing-points">
+                <label class="field-label">Number of Points</label>
+                <input id="sw-count" type="number" min="2" max="500" value="5" style="width:100%"/>
+              </div>
+              <div id="sw-spacing-step" style="display:none">
+                <label class="field-label">Step Size <span class="sw-unit-lbl">(MHz)</span></label>
+                <input id="sw-step" type="number" step="any" min="0" value="5" style="width:100%"/>
+              </div>
+              <div class="metric" style="margin-top:8px"><span>Resolved Sweep</span><strong id="sw-summary">300 → 320 MHz · 5 pts</strong></div>
+            </div>
+
+            <div id="batch-opt-fields" style="display:none;margin-top:6px">
+              <label class="field-label">Algorithm</label>
+              <select id="opt-alg" style="width:100%">
+                <option value="nelder_mead">Nelder-Mead Simplex (Local)</option>
+                <option value="differential_evolution">Differential Evolution (Global)</option>
+                <option value="pso">Particle Swarm Optimization (PSO)</option>
+              </select>
+              <label class="field-label">Unlocked Parameters</label>
+              <div id="opt-unlocked-list" style="max-height:130px;overflow-y:auto;background:var(--bg-primary);border:1px solid var(--border-umber);border-radius:6px;padding:6px;font-size:12px;"></div>
+              <div class="row">
+                <div style="flex:1"><label class="field-label">Iterations</label><input id="opt-iters" type="number" value="15" min="1" max="500"/></div>
+                <div style="flex:1"><label class="field-label">Population</label><input id="opt-pop" type="number" value="8" min="4" max="128"/></div>
+                <div style="flex:1"><label class="field-label">Target SWR</label><input id="opt-target-swr" type="number" value="1.5" min="1.0" step="0.1"/></div>
+              </div>
+            </div>
+
+            <div class="row" style="margin-top:12px">
+              <button id="btn-batch-add" style="flex:1">Add to Batch</button>
+              <button class="primary" id="btn-batch-add-run" style="flex:1" disabled>Add &amp; Execute</button>
+            </div>
+          </div>
+
+          <div class="card" id="pane-batch-queue">
+            <div class="panel-title"><span>Queued Batch Jobs</span><span style="display:flex;gap:6px;align-items:center"><span id="batch-queue-count" style="text-transform:none">0 job(s)</span><button id="btn-batch-clear">Clear</button><button class="primary" id="btn-batch-execute" disabled>Execute Batch</button></span></div>
+            <div id="batch-queue-list" class="batch-list"></div>
           </div>
         </div>
+      </div>
+
+      <!-- Simulate -> Batch Execution -->
+      <div class="sub-view hidden" id="view-s-batch-exec">
         <div class="card" id="pane-status">
-          <div class="panel-title"><span>Solver Status</span><span id="solver-stage-msg" style="text-transform:none;color:var(--text-secondary)">Idle</span></div>
+          <div class="panel-title">
+            <span>Solver Status</span>
+            <span style="display:flex;gap:8px;align-items:center">
+              <span id="solver-stage-msg" style="text-transform:none;color:var(--text-secondary)">Idle</span>
+              <button class="primary" id="btn-exec-run" disabled>Run Batch</button>
+              <button id="btn-cancel-job" disabled>Cancel</button>
+            </span>
+          </div>
           <div class="row" style="justify-content:space-between;font-family:ui-monospace,monospace;font-size:12px;color:var(--text-secondary)">
             <span>Progress <strong id="solver-pct" style="color:var(--text-primary)">0%</strong></span>
             <span>ETA <strong id="solver-eta" style="color:var(--text-primary)">--</strong></span>
@@ -325,6 +399,7 @@
           </div>
           <div class="stage-bar" id="solver-stage-bar"></div>
         </div>
+
         <div class="card">
           <div class="panel-title"><span>System Utilization</span><span id="sys-gpu-name" style="text-transform:none">Detecting...</span></div>
           <div class="util-grid">
@@ -345,21 +420,25 @@
             </div>
           </div>
         </div>
-      </div>
 
-      <!-- Simulate -> Load / Save -->
-      <div class="sub-view hidden" id="view-s-io">
-        <div class="card" style="max-width:600px">
-          <div class="panel-title"><span>Simulation Result Bundles</span></div>
-          <p style="font-size:12px;color:var(--text-secondary);margin-top:0">Save or restore the full simulation state (project, solve currents, far-field grid, sweeps, S-parameters, Touchstone, and evaluated monitors) as a portable JSON bundle.</p>
-          <div class="row">
-            <button class="primary" id="btn-bundle-save" style="flex:1">Save Results Bundle (.json)</button>
-            <button id="btn-bundle-load" style="flex:1">Load Results Bundle (.json)</button>
+        <div class="card hidden" id="opt-convergence-card">
+          <div class="panel-title"><span>Optimization Convergence</span><span id="opt-conv-meta" style="text-transform:none;font-family:ui-monospace,monospace;color:var(--text-secondary)">Idle</span></div>
+          <div class="conv-canvas-wrap"><canvas id="opt-convergence-canvas" class="conv-canvas"></canvas></div>
+          <div class="conv-legend">
+            <span><span class="conv-swatch" style="background:#dc2626"></span>Best SWR (left axis)</span>
+            <span><span class="conv-swatch" style="background:#38bdf8"></span>Objective Cost (right axis, dashed)</span>
           </div>
-          <div class="metric"><span>Single Solve</span><strong id="io-has-solve">None</strong></div>
-          <div class="metric"><span>Frequency / Param Sweep</span><strong id="io-has-sweep">None</strong></div>
-          <div class="metric"><span>S-Parameter Matrix</span><strong id="io-has-sparams">None</strong></div>
-          <div class="metric"><span>Evaluated Monitors</span><strong id="io-has-monitors">0</strong></div>
+        </div>
+
+        <div class="card-grid">
+          <div class="card">
+            <div class="panel-title"><span>Batch Progress</span><span id="batch-exec-summary" style="text-transform:none;color:var(--text-secondary)">Queue empty</span></div>
+            <div id="batch-exec-queue" class="batch-list"></div>
+          </div>
+          <div class="card">
+            <div class="panel-title"><span>Batch Execution Log</span><button id="btn-clear-batch-log">Clear</button></div>
+            <div id="batch-exec-log" class="batch-log"></div>
+          </div>
         </div>
       </div>
 
@@ -370,8 +449,27 @@
             <div class="panel-title"><span>Field Monitors &amp; Exports</span><button data-action="monitors">Evaluate All</button></div>
             <div id="post-monitor-list"><div class="tree-empty">No monitors evaluated yet</div></div>
           </div>
+        </div>
+      </div>
+
+      <!-- Simulate -> Results I/O -->
+      <div class="sub-view hidden" id="view-s-io">
+        <div class="card-grid">
           <div class="card">
+            <div class="panel-title"><span>Simulation Result Bundles</span></div>
+            <p style="font-size:12px;color:var(--text-secondary);margin-top:0">Save or restore the full simulation state (project, solve currents, far-field grid, sweeps, S-parameters, Touchstone, optimization history, and evaluated monitors) as a portable JSON bundle.</p>
+            <div class="row">
+              <button class="primary" id="btn-bundle-save" style="flex:1">Save Results Bundle (.json)</button>
+              <button id="btn-bundle-load" style="flex:1">Load Results Bundle (.json)</button>
+            </div>
+            <div class="metric"><span>Single Solve</span><strong id="io-has-solve">None</strong></div>
+            <div class="metric"><span>Frequency / Param Sweep</span><strong id="io-has-sweep">None</strong></div>
+            <div class="metric"><span>S-Parameter Matrix</span><strong id="io-has-sparams">None</strong></div>
+            <div class="metric"><span>Evaluated Monitors</span><strong id="io-has-monitors">0</strong></div>
+          </div>
+          <div class="card" id="pane-engineering-exports">
             <div class="panel-title"><span>Engineering Exports</span></div>
+            <p style="font-size:12px;color:var(--text-secondary);margin-top:0">Export Touchstone network parameters, frequency/parameter sweep tables, and far-field radiation patterns for external RF analysis tools.</p>
             <div class="row"><button style="flex:1" id="btn-post-snp">Export Touchstone (.sNp)</button></div>
             <div class="row"><button style="flex:1" id="btn-post-sweep-csv">Export Sweep CSV</button><button style="flex:1" id="btn-post-ff-csv">Export Far-Field CSV</button></div>
           </div>

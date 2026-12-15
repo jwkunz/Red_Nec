@@ -14,7 +14,7 @@ export function fmtDuration(sec) {
 
 function setCancelBtnState(active) {
   const btn = document.getElementById('btn-cancel-job');
-  if (btn) btn.disabled = !active;
+  if (btn) btn.disabled = !(active || state.batchRunning);
 }
 
 export function renderSolverStatus(status) {
@@ -91,14 +91,27 @@ export function connectStatusWs() {
     ws.onmessage = ev => {
       try {
         const msg = JSON.parse(ev.data);
-        if (msg.event === 'job_progress') renderSolverStatus(msg);
+        if (msg.event === 'job_progress') {
+          renderSolverStatus(msg);
+        } else if (msg.event === 'optimizer_iteration' && msg.record) {
+          const rec = msg.record;
+          const idx = state.optConvergence.findIndex(r => r.iteration === rec.iteration);
+          if (idx >= 0) state.optConvergence[idx] = rec;
+          else state.optConvergence.push(rec);
+          state.optConvergence.sort((a, b) => a.iteration - b.iteration);
+          emitState('optimizerUpdated', rec);
+        }
       } catch { }
     };
   } catch { }
 }
 
 export async function cancelActiveJob() {
-  if (!state.activeJobId) return;
+  state.batchCancelRequested = true;
+  if (!state.activeJobId) {
+    logMessage('warn', 'Batch cancellation requested');
+    return;
+  }
   const id = state.activeJobId;
   try {
     const resp = await fetch(`/api/v1/jobs/${id}/cancel`, { method: 'POST' });
@@ -112,11 +125,11 @@ export async function pollJob(job_id) {
   state.activeJobId = job_id;
   setCancelBtnState(true);
   try {
-    for (let k = 0; k < 200; k++) {
+    for (let k = 0; k < 2000; k++) {
       const jr = await (await fetch('/api/v1/jobs/' + job_id)).json();
       renderSolverStatus(jr);
       if (jr.status === 'completed' || jr.status === 'failed' || jr.status === 'cancelled') return jr;
-      await new Promise(r => setTimeout(r, 30));
+      await new Promise(r => setTimeout(r, 40));
     }
     return null;
   } finally {
@@ -142,6 +155,7 @@ export async function runInspect() {
       state.inspectPassed = true;
       updateSolveLockout();
       logMessage('ok', `Inspect passed: ${lint.segment_count} segments at ${lint.frequency_mhz.toFixed(1)} MHz (0 warnings, 0 errors — Solve unlocked)`);
+      return { ok: true, status: 'completed', summary: `${lint.segment_count} segs, 0 issues` };
     } else {
       state.inspectPassed = false;
       updateSolveLockout();
@@ -150,26 +164,39 @@ export async function runInspect() {
         const lvl = d.severity === 'error' ? 'error' : (d.severity === 'warning' ? 'warn' : 'info');
         logMessage(lvl, `[${d.code}] ${d.message}`);
       });
+      return { ok: false, status: 'failed', error: `${errs} error(s), ${warns} warning(s)` };
     }
   } catch (err) {
     state.inspectPassed = false;
     updateSolveLockout();
     logMessage('error', `Inspect failed: ${err.message}`);
+    return { ok: false, status: 'failed', error: err.message };
   }
 }
 
-export async function runSolve() {
-  if (!state.inspectPassed) { logMessage('warn', 'Solve locked out: run Inspect with 0 warnings/errors first'); return; }
+export async function runSolve(opts = {}) {
+  if (!state.inspectPassed) {
+    const msg = 'Solve locked out: run Inspect with 0 warnings/errors first';
+    logMessage('warn', msg);
+    return { ok: false, status: 'failed', error: msg };
+  }
   syncFreq();
-  logMessage('info', `Solving at ${state.currentProject.frequency.start_mhz} MHz...`);
-  const prec = state.prefs.precision || 'strict_f64';
-  const resp = await fetch('/api/v1/jobs/solve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project: state.currentProject, freq_mhz: state.currentProject.frequency.start_mhz, include_far_field: true, precision: prec }) });
+  const freqMhz = Number(opts.freq_mhz) > 0 ? Number(opts.freq_mhz) : state.currentProject.frequency.start_mhz;
+  const includeFF = opts.include_far_field !== undefined ? !!opts.include_far_field : state.prefs.includeFarField !== false;
+  const prec = opts.precision || state.prefs.precision || 'strict_f64';
+  logMessage('info', `Solving at ${freqMhz} MHz...`);
+  const resp = await fetch('/api/v1/jobs/solve', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ project: state.currentProject, freq_mhz: freqMhz, include_far_field: includeFF, precision: prec })
+  });
   if (!resp.ok) {
     const errData = await resp.json().catch(() => ({ error: resp.statusText }));
     state.inspectPassed = false;
     updateSolveLockout();
-    logMessage('error', errData.error || 'Solve rejected by server');
-    return;
+    const errMsg = errData.error || 'Solve rejected by server';
+    logMessage('error', errMsg);
+    return { ok: false, status: 'failed', error: errMsg };
   }
   const { job_id } = await resp.json();
   const jr = await pollJob(job_id);
@@ -180,18 +207,27 @@ export async function runSolve() {
     renderSolveReadouts();
     const z = cx((r.feedpoints && r.feedpoints[0] && r.feedpoints[0].impedance) || [0, 0]);
     const swr = document.getElementById('res-swr')?.textContent || '--';
-    logMessage('ok', `Solve complete: Z=${z.re.toFixed(1)}${z.im >= 0 ? '+' : '-'}j${Math.abs(z.im).toFixed(1)} Ω, SWR ${swr}`);
+    const summary = `Z=${z.re.toFixed(1)}${z.im >= 0 ? '+' : '-'}j${Math.abs(z.im).toFixed(1)} Ω, SWR ${swr}`;
+    logMessage('ok', `Solve complete: ${summary}`);
     emitState('simUpdated');
     draw();
+    return { ok: true, status: 'completed', summary };
   } else if (jr && jr.status === 'cancelled') {
     logMessage('warn', 'Solve cancelled');
-  } else if (jr && jr.status === 'failed') {
-    logMessage('error', `Solve failed: ${jr.error || 'unknown error'}`);
+    return { ok: false, status: 'cancelled', error: 'Cancelled' };
+  } else {
+    const errMsg = (jr && jr.error) || 'unknown error';
+    logMessage('error', `Solve failed: ${errMsg}`);
+    return { ok: false, status: 'failed', error: errMsg };
   }
 }
 
 export async function runSweep(z0Override) {
-  if (!state.inspectPassed) { logMessage('warn', 'Sweep locked out: run Inspect with 0 warnings/errors first'); return; }
+  if (!state.inspectPassed) {
+    const msg = 'Sweep locked out: run Inspect with 0 warnings/errors first';
+    logMessage('warn', msg);
+    return { ok: false, status: 'failed', error: msg };
+  }
   syncFreq();
   logMessage('info', `Running frequency sweep (${state.currentProject.frequency.count} pts)...`);
   const z0 = z0Override || state.prefs.z0 || 50.0;
@@ -200,32 +236,48 @@ export async function runSweep(z0Override) {
     const errData = await resp.json().catch(() => ({ error: resp.statusText }));
     state.inspectPassed = false;
     updateSolveLockout();
-    logMessage('error', errData.error || 'Sweep rejected by server');
-    return;
+    const errMsg = errData.error || 'Sweep rejected by server';
+    logMessage('error', errMsg);
+    return { ok: false, status: 'failed', error: errMsg };
   }
   const { job_id } = await resp.json();
   const jr = await pollJob(job_id);
   if (jr && jr.status === 'completed') {
     state.lastSweep = jr.output.result;
     emitState('simUpdated');
-    logMessage('ok', `Sweep complete (${state.lastSweep.points.length} pts)`);
+    const summary = `${state.lastSweep.points.length} freq pts (Z0=${z0} Ω)`;
+    logMessage('ok', `Sweep complete (${summary})`);
+    return { ok: true, status: 'completed', summary };
   } else if (jr && jr.status === 'cancelled') {
     logMessage('warn', 'Sweep cancelled');
-  } else if (jr && jr.status === 'failed') {
-    logMessage('error', `Sweep failed: ${jr.error || 'unknown error'}`);
+    return { ok: false, status: 'cancelled', error: 'Cancelled' };
+  } else {
+    const errMsg = (jr && jr.error) || 'unknown error';
+    logMessage('error', `Sweep failed: ${errMsg}`);
+    return { ok: false, status: 'failed', error: errMsg };
   }
 }
 
-export async function runParameterSweep(paramName, start, end, count, z0Override) {
-  if (!state.inspectPassed) { logMessage('warn', 'Parameter sweep locked out: run Inspect with 0 warnings/errors first'); return; }
+export async function runParameterSweep(paramName, start, end, count, z0Override, freqMhzOverride) {
+  if (!state.inspectPassed) {
+    const msg = 'Parameter sweep locked out: run Inspect with 0 warnings/errors first';
+    logMessage('warn', msg);
+    return { ok: false, status: 'failed', error: msg };
+  }
   syncFreq();
+  const freqMhz = Number(freqMhzOverride) > 0 ? Number(freqMhzOverride) : state.currentProject.frequency.start_mhz;
   logMessage('info', `Sweeping parameter ${paramName} (${count} pts)...`);
   const z0 = z0Override || state.prefs.z0 || 50.0;
-  const resp = await fetch('/api/v1/jobs/param-sweep', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project: state.currentProject, param_name: paramName, start, end, count, freq_mhz: state.currentProject.frequency.start_mhz, z0_ohm: z0 }) });
+  const resp = await fetch('/api/v1/jobs/param-sweep', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ project: state.currentProject, param_name: paramName, start, end, count, freq_mhz: freqMhz, z0_ohm: z0 })
+  });
   if (!resp.ok) {
     const errData = await resp.json().catch(() => ({ error: resp.statusText }));
-    logMessage('error', errData.error || 'Parameter sweep rejected by server');
-    return;
+    const errMsg = errData.error || 'Parameter sweep rejected by server';
+    logMessage('error', errMsg);
+    return { ok: false, status: 'failed', error: errMsg };
   }
   const { job_id } = await resp.json();
   const jr = await pollJob(job_id);
@@ -233,25 +285,39 @@ export async function runParameterSweep(paramName, start, end, count, z0Override
     state.lastSweep = jr.output.result;
     emitState('simUpdated');
     const best = state.lastSweep.points.reduce((a, b) => a.swr < b.swr ? a : b);
-    logMessage('ok', `Parameter sweep complete (${state.lastSweep.points.length} pts, min SWR ${best.swr.toFixed(2)} at ${paramName}=${best.param_value.toFixed(4)})`);
+    const summary = `${state.lastSweep.points.length} pts, min SWR ${best.swr.toFixed(2)} @ ${paramName}=${best.param_value.toFixed(4)}`;
+    logMessage('ok', `Parameter sweep complete (${summary})`);
+    return { ok: true, status: 'completed', summary };
   } else if (jr && jr.status === 'cancelled') {
     logMessage('warn', 'Parameter sweep cancelled');
-  } else if (jr && jr.status === 'failed') {
-    logMessage('error', `Parameter sweep failed: ${jr.error || 'unknown error'}`);
+    return { ok: false, status: 'cancelled', error: 'Cancelled' };
+  } else {
+    const errMsg = (jr && jr.error) || 'unknown error';
+    logMessage('error', `Parameter sweep failed: ${errMsg}`);
+    return { ok: false, status: 'failed', error: errMsg };
   }
 }
 
 export async function runSParams() {
-  if (!state.inspectPassed) { logMessage('warn', 'S-parameter extraction locked out: run Inspect with 0 warnings/errors first'); return; }
+  if (!state.inspectPassed) {
+    const msg = 'S-parameter extraction locked out: run Inspect with 0 warnings/errors first';
+    logMessage('warn', msg);
+    return { ok: false, status: 'failed', error: msg };
+  }
   const nPorts = (state.currentProject.ports || []).length || (state.currentProject.excitations || []).filter(e => e.type === 'voltage_source' || e.type === 'current_slope_source').length;
-  if (!nPorts) { logMessage('warn', 'Add at least one Port under Boundary Conditions \\ Ports first'); return; }
+  if (!nPorts) {
+    const msg = 'Add at least one Port under Boundary Conditions \\ Ports first';
+    logMessage('warn', msg);
+    return { ok: false, status: 'failed', error: msg };
+  }
   syncFreq();
   logMessage('info', `Extracting ${nPorts}-port S-parameter matrix...`);
   const resp = await fetch('/api/v1/jobs/sparams', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project: state.currentProject }) });
   if (!resp.ok) {
     const errData = await resp.json().catch(() => ({ error: resp.statusText }));
-    logMessage('error', errData.error || 'S-parameter job rejected');
-    return;
+    const errMsg = errData.error || 'S-parameter job rejected';
+    logMessage('error', errMsg);
+    return { ok: false, status: 'failed', error: errMsg };
   }
   const { job_id } = await resp.json();
   const jr = await pollJob(job_id);
@@ -263,6 +329,7 @@ export async function runSParams() {
     const n = res.n_ports;
     populateSParamFreqSelect();
     renderNetworkParams();
+    let summary = `${n}-port S-params (${res.points.length} freqs)`;
     if (res.points.length) {
       state.lastSweep = {
         z0_ohm: res.z0_ohms[0] || 50,
@@ -274,15 +341,19 @@ export async function runSParams() {
       };
       const s11 = cx(res.points[0].s_matrix[0]);
       const s11Db = (20 * Math.log10(Math.max(1e-9, Math.hypot(s11.re, s11.im)))).toFixed(2);
-      let msg = `${n}-port S-params extracted (${res.points.length} freqs): S11=${s11Db} dB`;
-      if (n >= 2) { const s21 = cx(res.points[0].s_matrix[n]); const s21Db = (20 * Math.log10(Math.max(1e-9, Math.hypot(s21.re, s21.im)))).toFixed(2); msg += `, S21=${s21Db} dB`; }
-      logMessage('ok', msg);
+      summary = `${n}-port (${res.points.length} freqs): S11=${s11Db} dB`;
+      if (n >= 2) { const s21 = cx(res.points[0].s_matrix[n]); const s21Db = (20 * Math.log10(Math.max(1e-9, Math.hypot(s21.re, s21.im)))).toFixed(2); summary += `, S21=${s21Db} dB`; }
+      logMessage('ok', `S-params extracted — ${summary}`);
     }
     emitState('simUpdated');
+    return { ok: true, status: 'completed', summary };
   } else if (jr && jr.status === 'cancelled') {
     logMessage('warn', 'S-parameter extraction cancelled');
-  } else if (jr && jr.status === 'failed') {
-    logMessage('error', `S-parameter extraction failed: ${jr.error || 'unknown error'}`);
+    return { ok: false, status: 'cancelled', error: 'Cancelled' };
+  } else {
+    const errMsg = (jr && jr.error) || 'unknown error';
+    logMessage('error', `S-parameter extraction failed: ${errMsg}`);
+    return { ok: false, status: 'failed', error: errMsg };
   }
 }
 
@@ -290,24 +361,61 @@ export async function runOptimize(configOverride) {
   let config = configOverride;
   if (!config) {
     const unlocked = getUnlockedParameters();
-    if (!unlocked.length) { logMessage('warn', 'Unlock at least one Parameter variable to optimize'); return; }
+    if (!unlocked.length) {
+      const msg = 'Unlock at least one Parameter variable to optimize';
+      logMessage('warn', msg);
+      return { ok: false, status: 'failed', error: msg };
+    }
     const bounds = unlocked.map(p => ({ name: p.name, min: p.min, max: p.max, initial: p.value }));
-    config = { algorithm: 'nelder_mead', bounds, frequencies_mhz: [state.currentProject.frequency.start_mhz], max_iterations: 15, population_size: 8, seed: 42, precision: 'fast_f32' };
+    config = {
+      algorithm: 'nelder_mead',
+      bounds,
+      weights: { z0_ohm: state.prefs.z0 || 50 },
+      frequencies_mhz: [state.currentProject.frequency.start_mhz],
+      max_iterations: 15,
+      population_size: 8,
+      seed: 42,
+      precision: state.prefs.optPrecision || 'fast_f32'
+    };
   }
   syncFreq();
+  state.optConvergence = [];
+  state.lastOptimization = null;
+  emitState('optimizerUpdated');
   logMessage('info', `Optimizing ${config.bounds.map(b => b.name).join(', ')} (${config.algorithm})...`);
-  const { job_id } = await (await fetch('/api/v1/jobs/optimize', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project: state.currentProject, config }) })).json();
+  const resp = await fetch('/api/v1/jobs/optimize', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ project: state.currentProject, config })
+  });
+  if (!resp.ok) {
+    const errMsg = await resp.text();
+    logMessage('error', `Optimize rejected: ${errMsg}`);
+    return { ok: false, status: 'failed', error: errMsg };
+  }
+  const { job_id } = await resp.json();
   const jr = await pollJob(job_id);
   if (jr && jr.status === 'completed') {
     const res = jr.output.result;
+    state.lastOptimization = res;
+    if (Array.isArray(res.history) && res.history.length) {
+      state.optConvergence = res.history;
+    }
     state.currentProject = normalizeProject(res.best_project);
+    emitState('optimizerUpdated');
     emitState('projectChanged');
+    emitState('simUpdated');
     const summary = Object.entries(res.best_params).map(([k, v]) => `${k}=${Number(v).toFixed(4)}`).join(', ');
-    logMessage('ok', `Optimized ${summary} (SWR ${res.best_swr.toFixed(2)})`);
+    const full = `${summary} · SWR ${res.best_swr.toFixed(2)} (${res.evaluations} evals)`;
+    logMessage('ok', `Optimized ${full}`);
+    return { ok: true, status: 'completed', summary: full };
   } else if (jr && jr.status === 'cancelled') {
     logMessage('warn', 'Optimization cancelled');
-  } else if (jr && jr.status === 'failed') {
-    logMessage('error', `Optimize failed: ${jr.error || 'unknown error'}`);
+    return { ok: false, status: 'cancelled', error: 'Cancelled' };
+  } else {
+    const errMsg = (jr && jr.error) || 'unknown error';
+    logMessage('error', `Optimize failed: ${errMsg}`);
+    return { ok: false, status: 'failed', error: errMsg };
   }
 }
 
@@ -320,12 +428,21 @@ export async function toggleNearField() {
   draw();
 }
 
-export async function runMonitors() {
-  if (!(state.currentProject.field_monitors || []).length) { logMessage('warn', 'Add at least one Field Monitor under Boundary Conditions \\ Field Monitors first'); return; }
+export async function runMonitors(freqMhzOverride) {
+  if (!(state.currentProject.field_monitors || []).length) {
+    const msg = 'Add at least one Field Monitor under Boundary Conditions \\ Field Monitors first';
+    logMessage('warn', msg);
+    return { ok: false, status: 'failed', error: msg };
+  }
   syncFreq();
+  const freqMhz = Number(freqMhzOverride) > 0 ? Number(freqMhzOverride) : state.currentProject.frequency.start_mhz;
   logMessage('info', `Evaluating ${state.currentProject.field_monitors.length} field monitor(s)...`);
-  const resp = await fetch('/api/v1/monitors/evaluate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project: state.currentProject, freq_mhz: state.currentProject.frequency.start_mhz }) });
-  if (!resp.ok) { logMessage('error', `Monitor evaluation failed: ${await resp.text()}`); return; }
+  const resp = await fetch('/api/v1/monitors/evaluate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project: state.currentProject, freq_mhz: freqMhz }) });
+  if (!resp.ok) {
+    const errMsg = await resp.text();
+    logMessage('error', `Monitor evaluation failed: ${errMsg}`);
+    return { ok: false, status: 'failed', error: errMsg };
+  }
   state.monitorResults = await resp.json();
   state.monitorResults.forEach((entry, idx) => {
     if (state.monitorVisible[idx] === undefined) state.monitorVisible[idx] = true;
@@ -339,4 +456,5 @@ export async function runMonitors() {
   emitState('monitorsEvaluated');
   emitState('simUpdated');
   draw();
+  return { ok: true, status: 'completed', summary: `${state.monitorResults.length} monitor(s) evaluated` };
 }

@@ -21,6 +21,7 @@ export function saveResultBundle() {
     sweep: state.lastSweep,
     sparams: state.lastSParams,
     touchstone: state.lastTouchstone,
+    optimization: state.lastOptimization,
     monitors: state.monitorResults
   };
   const fname = `${(state.currentProject.name || 'rednec').replace(/[^a-zA-Z0-9_-]/g, '_')}_results.json`;
@@ -42,6 +43,8 @@ export async function handleBundleLoad(ev) {
     state.lastSweep = b.sweep || null;
     state.lastSParams = b.sparams || null;
     state.lastTouchstone = b.touchstone || null;
+    state.lastOptimization = b.optimization || null;
+    state.optConvergence = (b.optimization && Array.isArray(b.optimization.history)) ? b.optimization.history : [];
     state.monitorResults = Array.isArray(b.monitors) ? b.monitors : [];
     state.monitorVisible = {};
     state.monitorResults.forEach((_, idx) => { state.monitorVisible[idx] = true; });
